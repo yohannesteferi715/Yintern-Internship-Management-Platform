@@ -1,0 +1,10 @@
+[project]
+name = "internship-platform-backend"
+version = "0.1.0"
+description = "V0 Modular Monolith Backend for the Internship Management Platform"
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-v --tb=short"
