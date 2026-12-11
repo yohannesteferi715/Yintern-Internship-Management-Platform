@@ -13,7 +13,9 @@ from app.core.config import Settings, get_settings
 from app.core.exceptions import AppError
 from app.core.security import hash_session_token
 from app.db.session import get_db
-from app.models.enums import UserRole, UserStatus
+from app.models.enums import InstitutionStatus, UserRole, UserStatus
+from app.models.organization import Organization
+from app.models.university import University
 from app.models.user import User
 from app.models.user_session import UserSession
 from app.repositories.session_repository import SessionRepository
@@ -101,3 +103,57 @@ def require_roles(*allowed_roles: UserRole) -> Callable[[User], User]:
         return current_user
 
     return _dependency
+
+
+def require_verified_university(
+    current_user: User = Depends(require_roles(UserRole.UNIVERSITY_ADMIN)),
+    db: Session = Depends(get_db),
+) -> tuple[User, University]:
+    """Ensure the authenticated university admin belongs to a VERIFIED university (FR-INS-07)."""
+    if current_user.university_id is None:
+        raise AppError(
+            code="FORBIDDEN",
+            message="User is not linked to a university account.",
+            status_code=status.HTTP_403_FORBIDDEN,
+        )
+    university = db.get(University, current_user.university_id)
+    if university is None:
+        raise AppError(
+            code="UNIVERSITY_NOT_FOUND",
+            message="Associated university record was not found.",
+            status_code=status.HTTP_404_NOT_FOUND,
+        )
+    if university.status != InstitutionStatus.VERIFIED:
+        raise AppError(
+            code="INSTITUTION_NOT_VERIFIED",
+            message="University must be verified before performing operational actions.",
+            status_code=status.HTTP_403_FORBIDDEN,
+        )
+    return current_user, university
+
+
+def require_verified_organization(
+    current_user: User = Depends(require_roles(UserRole.ORGANIZATION_ADMIN)),
+    db: Session = Depends(get_db),
+) -> tuple[User, Organization]:
+    """Ensure the authenticated organization admin belongs to a VERIFIED organization (FR-INS-07)."""
+    if current_user.organization_id is None:
+        raise AppError(
+            code="FORBIDDEN",
+            message="User is not linked to an organization account.",
+            status_code=status.HTTP_403_FORBIDDEN,
+        )
+    organization = db.get(Organization, current_user.organization_id)
+    if organization is None:
+        raise AppError(
+            code="ORGANIZATION_NOT_FOUND",
+            message="Associated organization record was not found.",
+            status_code=status.HTTP_404_NOT_FOUND,
+        )
+    if organization.status != InstitutionStatus.VERIFIED:
+        raise AppError(
+            code="INSTITUTION_NOT_VERIFIED",
+            message="Organization must be verified before performing operational actions.",
+            status_code=status.HTTP_403_FORBIDDEN,
+        )
+    return current_user, organization

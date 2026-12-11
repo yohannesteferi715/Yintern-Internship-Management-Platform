@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     activation_ip_rate_limit_window_seconds: int = 900
     login_ip_rate_limit_max: int = 20
     login_ip_rate_limit_window_seconds: int = 300
+    registration_ip_rate_limit_max: int = 10
+    registration_ip_rate_limit_window_seconds: int = 900
     login_max_failed_attempts: int = 5
     login_lockout_minutes: int = 15
     session_ttl_hours: int = 24

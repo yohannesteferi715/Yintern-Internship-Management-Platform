@@ -5,12 +5,11 @@ import { AdminPortalPage } from "../features/admin/pages/AdminPortalPage";
 import { ActivateAccountPage } from "../features/auth/pages/ActivateAccountPage";
 import { LoginPage } from "../features/auth/pages/LoginPage";
 import { FoundationStatusPage } from "../features/health/pages/FoundationStatusPage";
+import { RegisterInstitutionPage } from "../features/institutions/pages/RegisterInstitutionPage";
 import { LandingPage } from "../features/landing/pages/LandingPage";
-import {
-  OrganizationPortalPage,
-  StudentPortalPage,
-  UniversityPortalPage,
-} from "../features/portals/pages/PortalShellPages";
+import { OrganizationPortalPage } from "../features/organization/pages/OrganizationPortalPage";
+import { StudentPortalPage } from "../features/portals/pages/PortalShellPages";
+import { UniversityPortalPage } from "../features/university/pages/UniversityPortalPage";
 import { ProtectedRoute } from "./ProtectedRoute";
 
 function PortalShellLayout() {
@@ -27,6 +26,7 @@ export function AppRouter() {
       <Routes>
         <Route path="/" element={<LandingPage />} />
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/register" element={<RegisterInstitutionPage />} />
         <Route path="/activate" element={<ActivateAccountPage mode="activate" />} />
         <Route path="/reset-password" element={<ActivateAccountPage mode="reset" />} />
 

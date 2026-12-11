@@ -29,3 +29,25 @@ class CodePurpose(StrEnum):
 
     ACTIVATION = "ACTIVATION"
     RESET = "RESET"
+
+
+class InstitutionStatus(StrEnum):
+    """Institution verification lifecycle states (SRS Section 7.2)."""
+
+    PENDING_VERIFICATION = "PENDING_VERIFICATION"
+    VERIFIED = "VERIFIED"
+    REJECTED = "REJECTED"
+
+
+class InstitutionType(StrEnum):
+    """Supported institution categories for verification and registration."""
+
+    UNIVERSITY = "UNIVERSITY"
+    ORGANIZATION = "ORGANIZATION"
+
+
+class VerificationDecision(StrEnum):
+    """Super Admin verification decisions (FR-INS-05)."""
+
+    APPROVE = "APPROVE"
+    REJECT = "REJECT"

@@ -17,12 +17,19 @@ class User(Base, TimestampMixin):
     __table_args__ = (
         CheckConstraint("email = lower(email)", name="email_lowercase"),
         CheckConstraint("failed_login_attempts >= 0", name="failed_login_attempts_non_negative"),
+        CheckConstraint(
+            "NOT (university_id IS NOT NULL AND organization_id IS NOT NULL)",
+            name="single_institution_scope",
+        ),
         Index("ix_users_role_status", "role", "status"),
+        Index("ix_users_university_id", "university_id"),
+        Index("ix_users_organization_id", "organization_id"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
     email: Mapped[str] = mapped_column(String(320), nullable=False, unique=True)
     full_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    position: Mapped[str | None] = mapped_column(String(150), nullable=True)
     password_hash: Mapped[str | None] = mapped_column(String(512), nullable=True)
     role: Mapped[UserRole] = mapped_column(
         SAEnum(UserRole, native_enum=False, length=50),
@@ -32,6 +39,16 @@ class User(Base, TimestampMixin):
         SAEnum(UserStatus, native_enum=False, length=32),
         nullable=False,
         default=UserStatus.PENDING_ACTIVATION,
+    )
+    university_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("universities.id", ondelete="RESTRICT"),
+        nullable=True,
+    )
+    organization_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("organizations.id", ondelete="RESTRICT"),
+        nullable=True,
     )
     status_changed_by: Mapped[uuid.UUID | None] = mapped_column(
         Uuid(as_uuid=True),

@@ -34,7 +34,7 @@ Modular monolith web platform for managing institutional internships across Univ
 ├── frontend/
 │   ├── src/
 │   │   ├── components/          # Reusable UI state components & layout shells
-│   │   ├── features/            # Feature modules (health status foundation, portals in Stage 03+)
+│   │   ├── features/            # Feature modules (landing, auth, admin, institutions, university, organization, health)
 │   │   ├── routes/              # React Router & ProtectedRoute boundary
 │   │   ├── services/            # REST API client separated from UI components
 │   │   ├── styles/              # Responsive CSS baseline
@@ -66,7 +66,8 @@ Modular monolith web platform for managing institutional internships across Univ
    ```
    *(To recover a forgotten Super Admin password per `OI-16`, update `SEED_SUPER_ADMIN_PASSWORD` in `.env` and pass `--reset-password`.)*
 4. Verify services:
-   - Frontend: `http://localhost:5173`
+   - Public Landing Page & Institution Registration: `http://localhost:5173` (`/register`)
+   - Authentication & Portal Routes: `/login`, `/activate`, `/reset-password`, `/admin`, `/university`, `/organization`, `/student`
    - Backend Health: `http://localhost:8000/api/v1/health`
    - Swagger UI: `http://localhost:8000/docs`
 

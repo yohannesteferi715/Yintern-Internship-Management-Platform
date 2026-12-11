@@ -50,6 +50,13 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       if (payload.error) {
         message = payload.error.message;
         code = payload.error.code;
+        if (code === "VALIDATION_ERROR" && Array.isArray(payload.error.details) && payload.error.details.length > 0) {
+          const first = payload.error.details[0] as { msg?: unknown; loc?: unknown };
+          if (typeof first?.msg === "string" && first.msg.trim()) {
+            const cleanMsg = first.msg.replace(/^Value error,\s*/i, "");
+            message = cleanMsg;
+          }
+        }
       }
     } catch {
       // Preserve fallback HTTP error message when response body is not JSON.
@@ -76,6 +83,12 @@ export const apiClient = {
     request<T>(path, {
       ...init,
       method: "POST",
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    }),
+  patch: <T>(path: string, body?: unknown, init?: RequestInit) =>
+    request<T>(path, {
+      ...init,
+      method: "PATCH",
       body: body !== undefined ? JSON.stringify(body) : undefined,
     }),
 };
