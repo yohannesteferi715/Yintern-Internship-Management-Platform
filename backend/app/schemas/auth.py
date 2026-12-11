@@ -23,8 +23,11 @@ class UserPublic(BaseModel):
     id: uuid.UUID
     email: EmailStr
     full_name: str
+    position: str | None = None
     role: UserRole
     status: UserStatus
+    university_id: uuid.UUID | None = None
+    organization_id: uuid.UUID | None = None
     status_changed_at: datetime | None = None
     status_reason: str | None = None
     last_login_at: datetime | None = None
