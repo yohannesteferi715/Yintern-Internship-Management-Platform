@@ -42,6 +42,14 @@ export function AppRouter() {
             </ProtectedRoute>
           }
         />
+        <Route
+          path="/organization"
+          element={
+            <ProtectedRoute allowedRoles={["ORGANIZATION_ADMIN", "WORKPLACE_MENTOR"]}>
+              <OrganizationPortalPage />
+            </ProtectedRoute>
+          }
+        />
 
         <Route element={<PortalShellLayout />}>
           <Route path="/status" element={<FoundationStatusPage />} />
@@ -50,14 +58,6 @@ export function AppRouter() {
             element={
               <ProtectedRoute allowedRoles={["UNIVERSITY_ADMIN", "UNIVERSITY_SUPERVISOR"]}>
                 <UniversityPortalPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/organization"
-            element={
-              <ProtectedRoute allowedRoles={["ORGANIZATION_ADMIN", "WORKPLACE_MENTOR"]}>
-                <OrganizationPortalPage />
               </ProtectedRoute>
             }
           />
