@@ -1,0 +1,107 @@
+# Stage 05 Implementation Report — Student Records & Institution Enrollment (V0)
+
+## 1. Implementation Overview
+
+- **Stage Number & Subsystem Name**: Stage 05 — Student Records & Institution Enrollment (Incl. Supervisors & Supervisor Links)
+- **Implementation Objectives**:
+  - Enable verified universities to register academic supervisors first with unique per-university Supervisor IDs, departments, and activation codes, and export supervisor rosters as CSV or Excel (`.xlsx`) with optional department filtering (`FR-UNI-03`–`FR-UNI-05`, `AC-04`).
+  - Deliver non-destructive supervisor deactivation that revokes active sessions and closes open student-supervisor links without deleting history (`FR-UNI-11`, `FR-IAM-15`), plus supervisor self-profile read access (`SRS Section 9`).
+  - Enable verified universities to enroll eligible students (`student_code`, `full_name`, `email`, `department_id`, `batch`, optional `phone`) with unique per-university Student IDs, global email uniqueness (`FR-IAM-12`, `AC-05`), activation/reset codes, and without assigning supervisors during registration (`FR-UNI-06`–`FR-UNI-10`).
+  - Deliver Student Portal self-service profile updates (`bio`, `skills`, `github_url`, `linkedin_url`, `phone`) and append-only student-recorded Supervisor Links ordered with the student's own department first, enforcing privacy disclosure acknowledgement, single open link constraint, historical preservation across changes, and cross-university/inactive refusal (`FR-STU-01`, `FR-STU-05`, `FR-SUP-01`–`FR-SUP-03`, `FR-SUP-07`, `FR-SUP-09`, `AC-08`–`AC-10`).
+- **Scope of Work**: Strictly **V0 ONLY** (`SRS v1.2` `v0` requirements). `FR-UNI-14` (`v2` bulk CSV/Excel upload) remains excluded; `FR-UNI-11` student notification dispatch hooks cleanly after commit when Stage 12 (`notifications` table) arrives; Stage 11 builds supervisor read-only monitoring of linked students' applications, placements, and assessments atop `SupervisorLink`.
+
+---
+
+## 2. Completed Work
+
+### 2.1 Backend Implementation (`backend/`)
+- **Dependencies & Models (`backend/requirements.txt`, `app/models/`, `alembic/versions/`)**:
+  - Added `openpyxl>=3.1.0,<4.0.0` for `.xlsx` export generation (`FR-UNI-05`).
+  - Created [`UniversitySupervisor`](file:///home/yoni/yinternproject%20/backend/app/models/university_supervisor.py), [`Student`](file:///home/yoni/yinternproject%20/backend/app/models/student.py), [`InstitutionalMembership`](file:///home/yoni/yinternproject%20/backend/app/models/institutional_membership.py), and [`SupervisorLink`](file:///home/yoni/yinternproject%20/backend/app/models/supervisor_link.py), registered in [`app/models/__init__.py`](file:///home/yoni/yinternproject%20/backend/app/models/__init__.py).
+  - Created and verified Alembic migration `5dee9c108c47_add_supervisors_students_memberships_.py` including per-university lowercase code unique indexes (`uq_university_supervisors_uni_lower_code`, `uq_institutional_memberships_uni_lower_code`) and partial unique open link index `uq_supervisor_links_open_membership`.
+- **Repositories, Services & Routes**:
+  - Extracted shared [`user_lifecycle.py`](file:///home/yoni/yinternproject%20/backend/app/services/user_lifecycle.py) helpers for invited user creation, activation-code regeneration, reset-code issuance, and non-destructive deactivation with immediate session revocation.
+  - Created [`SupervisorRepository`](file:///home/yoni/yinternproject%20/backend/app/repositories/supervisor_repository.py), [`StudentRepository`](file:///home/yoni/yinternproject%20/backend/app/repositories/student_repository.py), and [`SupervisorLinkRepository`](file:///home/yoni/yinternproject%20/backend/app/repositories/supervisor_link_repository.py).
+  - Created schemas [`enrollment.py`](file:///home/yoni/yinternproject%20/backend/app/schemas/enrollment.py) and [`student.py`](file:///home/yoni/yinternproject%20/backend/app/schemas/student.py).
+  - Created [`SupervisorService`](file:///home/yoni/yinternproject%20/backend/app/services/supervisor_service.py) (including CSV/XLSX formula-safe export) and [`StudentService`](file:///home/yoni/yinternproject%20/backend/app/services/student_service.py).
+  - Added supervisor and student endpoints to [`university.py`](file:///home/yoni/yinternproject%20/backend/app/api/v1/routes/university.py) and created [`student.py`](file:///home/yoni/yinternproject%20/backend/app/api/v1/routes/student.py) mounted in [`router.py`](file:///home/yoni/yinternproject%20/backend/app/api/v1/router.py).
+
+### 2.2 Frontend Implementation (`frontend/`)
+- **API & Shared Helpers**:
+  - Extended [`apiClient.ts`](file:///home/yoni/yinternproject%20/frontend/src/services/apiClient.ts#L88-L125) with authenticated `download(...)` blob handling for supervisor CSV/Excel exports.
+  - Added Stage 05 DTOs and `getUserStatusBadgeVariant` in [`types/api.ts`](file:///home/yoni/yinternproject%20/frontend/src/types/api.ts#L286-L497).
+  - Added [`enrollmentApi.ts`](file:///home/yoni/yinternproject%20/frontend/src/features/university/api/enrollmentApi.ts) and [`studentApi.ts`](file:///home/yoni/yinternproject%20/frontend/src/features/student/api/studentApi.ts).
+  - Fixed `.form-grid > .field` vertical flex sizing in [`global.css`](file:///home/yoni/yinternproject%20/frontend/src/styles/global.css#L583-L586) so stacked portal fields keep compact spacing on desktop and mobile.
+- **Portals & Views**:
+  - Added [`UniversitySupervisorsPanel`](file:///home/yoni/yinternproject%20/frontend/src/features/university/components/UniversitySupervisorsPanel.tsx) (registration, edit, CSV/Excel export, department/status/search filters, code banner, deactivation link-closure notice) and [`UniversityStudentsPanel`](file:///home/yoni/yinternproject%20/frontend/src/features/university/components/UniversityStudentsPanel.tsx) (enrollment without supervisor field, batch/department/status filters, code controls) inside [`UniversityPortalPage`](file:///home/yoni/yinternproject%20/frontend/src/features/university/pages/UniversityPortalPage.tsx), plus Supervisor self-profile view (`GET /university/supervisors/me`).
+  - Built [`StudentPortalPage`](file:///home/yoni/yinternproject%20/frontend/src/features/student/pages/StudentPortalPage.tsx) (`/student` in [`AppRouter.tsx`](file:///home/yoni/yinternproject%20/frontend/src/routes/AppRouter.tsx)) for academic profile edits, department-prioritized supervisor selection with privacy acknowledgement, and link history.
+
+---
+
+## 3. Database Changes
+
+- **Migration**: `backend/alembic/versions/5dee9c108c47_add_supervisors_students_memberships_.py` (revises `3cb4fa94aad0`).
+- **Tables Created**:
+  1. `university_supervisors`: `id`, `user_id` (UNIQUE FK `users.id`), `university_id`, `department_id`, `supervisor_code`, `full_name`, `phone`, `created_by`, `updated_by`, `created_at`, `updated_at`, unique index `uq_university_supervisors_uni_lower_code (university_id, lower(supervisor_code))`.
+  2. `students`: `id`, `user_id` (UNIQUE FK `users.id`), `full_name`, `phone`, `bio`, `skills`, `github_url`, `linkedin_url`, `created_by`, `updated_by`, `created_at`, `updated_at`.
+  3. `institutional_memberships`: `id`, `student_id` (UNIQUE FK `students.id`), `university_id`, `department_id`, `student_code`, `batch`, `created_by`, `updated_by`, `created_at`, `updated_at`, unique index `uq_institutional_memberships_uni_lower_code (university_id, lower(student_code))`.
+  4. `supervisor_links`: `id`, `membership_id`, `supervisor_id`, `linked_at`, `ended_at`, `end_reason`, `created_by`, `created_at`, `updated_at`, partial unique index `uq_supervisor_links_open_membership (membership_id) WHERE ended_at IS NULL`.
+
+---
+
+## 4. API Documentation
+
+| Method | Path | Auth & Role | Success Response | Key Rules / Errors |
+|---|---|---|---|---|
+| `GET` | `/api/v1/university/supervisors/me` | `UNIVERSITY_SUPERVISOR` | `200` `SupervisorPublic` | Own supervisor profile |
+| `GET` | `/api/v1/university/supervisors/export` | `UNIVERSITY_ADMIN` (`VERIFIED`) | `200` CSV / XLSX stream | Optional `department_id`; `403` cross-university |
+| `GET` | `/api/v1/university/supervisors` | `UNIVERSITY_ADMIN` | `200` `SupervisorListResponse` | Strictly own university |
+| `POST` | `/api/v1/university/supervisors` | `UNIVERSITY_ADMIN` (`VERIFIED`) | `201` `SupervisorCreateResponse` | `409` dup `supervisor_code` / `email`; active own dept |
+| `PATCH` | `/api/v1/university/supervisors/{supervisor_id}` | `UNIVERSITY_ADMIN` (`VERIFIED`) | `200` `SupervisorPublic` | `403` cross-university |
+| `POST` | `/api/v1/university/supervisors/{supervisor_id}/regenerate-activation-code` | `UNIVERSITY_ADMIN` (`VERIFIED`) | `200` `CodeIssueResponse` | `PENDING_ACTIVATION` only |
+| `POST` | `/api/v1/university/supervisors/{supervisor_id}/issue-reset-code` | `UNIVERSITY_ADMIN` (`VERIFIED`) | `200` `CodeIssueResponse` | `ACTIVE` only |
+| `POST` | `/api/v1/university/supervisors/{supervisor_id}/deactivate` | `UNIVERSITY_ADMIN` (`VERIFIED`) | `200` `SupervisorStatusResponse` | Revokes sessions & closes open `SupervisorLink`s |
+| `POST` | `/api/v1/university/supervisors/{supervisor_id}/reactivate` | `UNIVERSITY_ADMIN` (`VERIFIED`) | `200` `SupervisorStatusResponse` | Restores account status with reason |
+| `GET` | `/api/v1/university/students` | `UNIVERSITY_ADMIN` | `200` `EnrolledStudentListResponse` | Includes read-only linked supervisor info |
+| `POST` | `/api/v1/university/students` | `UNIVERSITY_ADMIN` (`VERIFIED`) | `201` `EnrolledStudentCreateResponse` | No supervisor field; `409` dup `student_code` / `email` |
+| `PATCH` | `/api/v1/university/students/{student_id}` | `UNIVERSITY_ADMIN` (`VERIFIED`) | `200` `EnrolledStudentPublic` | `403` cross-university |
+| `POST` | `/api/v1/university/students/{student_id}/regenerate-activation-code` | `UNIVERSITY_ADMIN` (`VERIFIED`) | `200` `CodeIssueResponse` | `PENDING_ACTIVATION` only |
+| `POST` | `/api/v1/university/students/{student_id}/issue-reset-code` | `UNIVERSITY_ADMIN` (`VERIFIED`) | `200` `CodeIssueResponse` | `ACTIVE` only |
+| `POST` | `/api/v1/university/students/{student_id}/deactivate` | `UNIVERSITY_ADMIN` (`VERIFIED`) | `200` `EnrolledStudentPublic` | Non-destructive; revokes sessions |
+| `POST` | `/api/v1/university/students/{student_id}/reactivate` | `UNIVERSITY_ADMIN` (`VERIFIED`) | `200` `EnrolledStudentPublic` | Restores account status with reason |
+| `GET` | `/api/v1/student/me` | `STUDENT` | `200` `StudentPortalProfile` | Own profile, membership, current + history links |
+| `PATCH` | `/api/v1/student/me` | `STUDENT` | `200` `StudentPortalProfile` | Edits `full_name`, `phone`, `bio`, `skills`, `github_url`, `linkedin_url` |
+| `GET` | `/api/v1/student/supervisors` | `STUDENT` | `200` `EligibleSupervisorListResponse` | Active own-university supervisors; own department first |
+| `POST` | `/api/v1/student/me/supervisor-link` | `STUDENT` | `200` `StudentPortalProfile` | Requires privacy ack; closes old link; blocks cross-uni & inactive |
+
+---
+
+## 5. Testing Results
+
+All checks ran **after the final Stage 05 code edits**:
+
+| Check | Scope / Environment | Result | Details |
+|---|---|---|---|
+| `alembic check` & `alembic current` | Host `.venv` (`5433`) & Docker `backend` | **Passed** | Head `5dee9c108c47`; `No new upgrade operations detected.` |
+| `backend/.venv/bin/pytest` | 34 tests against `internship_platform_test` | **34 Passed, 0 Failed** | `28.24s`; includes `test_supervisors.py`, `test_students_and_links.py` (`AC-04`, `AC-05`, `AC-08`–`AC-10`, `FR-UNI-11`, `FR-UNI-13`). |
+| `docker compose exec -T backend pytest` | 34 tests inside Docker `backend` | **34 Passed, 0 Failed** | `29.89s`. |
+| `cd frontend && npm run typecheck && npm run build` | Node v20 strict `tsc` + Vite | **Passed** | `0` TS errors; `84 modules transformed` in `2.84s`. |
+| Live Docker Compose & E2E checks | `postgres`, `backend`, `frontend` (`healthy`) | **Passed** | Public routes + `/api/v1/health` all HTTP `200`; live CSV (`270B`) & XLSX (`5097B`) exports verified; Chrome responsive checks (`1440px` & `390px`) across `/university` (`Supervisors`, `Eligible Students`, `Supervisor Portal`) & `/student` (`Student Portal`) all returned `0px` horizontal overflow; temporary E2E rows removed afterwards. |
+
+---
+
+## 6. Requirements Traceability
+
+| Requirement | Status | Evidence |
+|---|---|---|
+| `FR-UNI-03`–`FR-UNI-05`, `AC-04` | **Implemented & tested** | `university.py`, `SupervisorService.export_supervisors`, `UniversitySupervisorsPanel`, `test_ac04_supervisor_registration_and_csv_excel_export`. |
+| `FR-UNI-06`–`FR-UNI-10`, `AC-05` | **Implemented & tested** | `StudentService.register_enrolled_student`, `UniversityStudentsPanel`, `test_ac05_student_enrollment_uniqueness_and_cross_university_isolation`. |
+| `FR-UNI-11`, `FR-UNI-13`, `FR-IAM-15` | **Implemented & tested** | `close_open_links_for_supervisor`, `test_supervisor_activation_deactivation_closes_student_links_and_blocks_cross_tenant` (Stage 12 notification hook placed cleanly). |
+| `FR-STU-01`, `FR-STU-05`, `FR-SUP-01`–`03`, `FR-SUP-07`, `FR-SUP-09`, `AC-08`–`10` | **Implemented & tested** | `student.py`, `StudentService`, `StudentPortalPage`, `test_ac08_ac09_ac10_student_profile_and_supervisor_link_switching`. |
+
+---
+
+## 7. Git & Next Stage
+
+- **Branch**: `feature/stage-05-student-records-and-enrollment` (created from `develop` after merging Stage 04 `ccc4ec0`).
+- **Next Implementation Stage**: **Stage 06 — Opportunity Management** (`feature/stage-06-opportunity-management` after Stage 05 approval & merge into `develop`): verified organization opportunity creation, editing, `DRAFT`/`PUBLISHED`/`CLOSED`/`ARCHIVED` lifecycle, text-only required documents (`FR-ORG-03..06`, `FR-INS-07`).

@@ -4,7 +4,7 @@ Modular monolith web platform for managing institutional internships across Univ
 
 ## Technology Stack
 
-- **Backend**: Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2, Alembic
+- **Backend**: Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2, Alembic, `openpyxl`
 - **Frontend**: React, Strict TypeScript, Vite, React Router
 - **Database**: PostgreSQL 16
 - **Containerization**: Docker & Docker Compose
@@ -34,7 +34,7 @@ Modular monolith web platform for managing institutional internships across Univ
 ├── frontend/
 │   ├── src/
 │   │   ├── components/          # Reusable UI state components & layout shells
-│   │   ├── features/            # Feature modules (landing, auth, admin, institutions, university, organization, health)
+│   │   ├── features/            # Feature modules (landing, auth, admin, institutions, university, organization, student, health)
 │   │   ├── routes/              # React Router & ProtectedRoute boundary
 │   │   ├── services/            # REST API client separated from UI components
 │   │   ├── styles/              # Responsive CSS baseline
