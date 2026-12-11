@@ -42,7 +42,7 @@ class StudentRepository(BaseRepository):
         user_id: uuid.UUID,
         for_update: bool = False,
     ) -> tuple[Student, InstitutionalMembership, User, Department, University] | None:
-        """Fetch authenticated student's profile and institutional membership."""
+        """Fetch authenticated student's institutional profile and membership."""
         stmt = (
             select(Student, InstitutionalMembership, User, Department, University)
             .join(InstitutionalMembership, InstitutionalMembership.student_id == Student.id)
@@ -53,6 +53,25 @@ class StudentRepository(BaseRepository):
         )
         if for_update:
             stmt = stmt.with_for_update()
+        row = self.db.execute(stmt).first()
+        return (row[0], row[1], row[2], row[3], row[4]) if row is not None else None
+
+    def get_portal_record_by_user_id(
+        self,
+        user_id: uuid.UUID,
+        for_update: bool = False,
+    ) -> tuple[Student, User, InstitutionalMembership | None, Department | None, University | None] | None:
+        """Fetch either a university-enrolled student or self-registered independent profile."""
+        stmt = (
+            select(Student, User, InstitutionalMembership, Department, University)
+            .join(User, Student.user_id == User.id)
+            .outerjoin(InstitutionalMembership, InstitutionalMembership.student_id == Student.id)
+            .outerjoin(Department, InstitutionalMembership.department_id == Department.id)
+            .outerjoin(University, InstitutionalMembership.university_id == University.id)
+            .where(Student.user_id == user_id)
+        )
+        if for_update:
+            stmt = stmt.with_for_update(of=Student)
         row = self.db.execute(stmt).first()
         return (row[0], row[1], row[2], row[3], row[4]) if row is not None else None
 
@@ -150,12 +169,13 @@ class StudentRepository(BaseRepository):
     def create(
         self,
         student: Student,
-        membership: InstitutionalMembership,
-    ) -> tuple[Student, InstitutionalMembership]:
-        """Persist Student and InstitutionalMembership rows and flush."""
+        membership: InstitutionalMembership | None = None,
+    ) -> tuple[Student, InstitutionalMembership | None]:
+        """Persist Student row and optional InstitutionalMembership row, then flush."""
         self.db.add(student)
         self.db.flush()
-        membership.student_id = student.id
-        self.db.add(membership)
-        self.db.flush()
+        if membership is not None:
+            membership.student_id = student.id
+            self.db.add(membership)
+            self.db.flush()
         return student, membership

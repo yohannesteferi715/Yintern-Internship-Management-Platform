@@ -45,7 +45,7 @@ export function LoginPage() {
           <input
             id="login-email"
             type="email"
-            placeholder="name@institution.edu"
+            placeholder="name@example.com"
             autoComplete="email"
             required
             value={email}
@@ -74,12 +74,16 @@ export function LoginPage() {
 
       <div className="auth-glass-footer">
         <span>
+          Not registered through a university?{" "}
+          <Link to="/register?type=independent">Create Independent Account</Link>
+        </span>
+        <span>
           Registered by an administrator?{" "}
           <Link to="/activate">Activate your account</Link>
         </span>
         <span>
           Onboarding a university or employer?{" "}
-          <Link to="/register">Register your institution</Link>
+          <Link to="/register?type=university">Register your institution</Link>
         </span>
       </div>
     </AuthGlassLayout>

@@ -8,7 +8,7 @@
   - Deliver non-destructive supervisor deactivation that revokes active sessions and closes open student-supervisor links without deleting history (`FR-UNI-11`, `FR-IAM-15`), plus supervisor self-profile read access (`SRS Section 9`).
   - Enable verified universities to enroll eligible students (`student_code`, `full_name`, `email`, `department_id`, `batch`, optional `phone`) with unique per-university Student IDs, global email uniqueness (`FR-IAM-12`, `AC-05`), activation/reset codes, and without assigning supervisors during registration (`FR-UNI-06`–`FR-UNI-10`).
   - Deliver Student Portal self-service profile updates (`bio`, `skills`, `github_url`, `linkedin_url`, `phone`) and append-only student-recorded Supervisor Links ordered with the student's own department first, enforcing privacy disclosure acknowledgement, single open link constraint, historical preservation across changes, and cross-university/inactive refusal (`FR-STU-01`, `FR-STU-05`, `FR-SUP-01`–`FR-SUP-03`, `FR-SUP-07`, `FR-SUP-09`, `AC-08`–`AC-10`).
-- **Scope of Work**: Strictly **V0 ONLY** (`SRS v1.2` `v0` requirements). `FR-UNI-14` (`v2` bulk CSV/Excel upload) remains excluded; `FR-UNI-11` student notification dispatch hooks cleanly after commit when Stage 12 (`notifications` table) arrives; Stage 11 builds supervisor read-only monitoring of linked students' applications, placements, and assessments atop `SupervisorLink`.
+- **Scope of Work**: Strictly **V0 ONLY** (`SRS v1.2` `v0` requirements) **plus Project-Owner Approved Addition (`FR-STU-08`)**: Independent Individual self-registration by email and password sharing the main `/login` and `/student` workspace (`membership_id = None`, `account_type = "INDEPENDENT"`, no university supervisor requirement). `FR-UNI-14` (`v2` bulk CSV/Excel upload) and `FR-STU-09` (per-application `INDEPENDENT` switch for university students) remain deferred; `FR-UNI-11` student notification dispatch hooks cleanly after commit when Stage 12 (`notifications` table) arrives; Stage 11 builds supervisor read-only monitoring atop `SupervisorLink`.
 
 ---
 
@@ -34,7 +34,8 @@
   - Fixed `.form-grid > .field` vertical flex sizing in [`global.css`](file:///home/yoni/yinternproject%20/frontend/src/styles/global.css#L583-L586) so stacked portal fields keep compact spacing on desktop and mobile.
 - **Portals & Views**:
   - Added [`UniversitySupervisorsPanel`](file:///home/yoni/yinternproject%20/frontend/src/features/university/components/UniversitySupervisorsPanel.tsx) (registration, edit, CSV/Excel export, department/status/search filters, code banner, deactivation link-closure notice) and [`UniversityStudentsPanel`](file:///home/yoni/yinternproject%20/frontend/src/features/university/components/UniversityStudentsPanel.tsx) (enrollment without supervisor field, batch/department/status filters, code controls) inside [`UniversityPortalPage`](file:///home/yoni/yinternproject%20/frontend/src/features/university/pages/UniversityPortalPage.tsx), plus Supervisor self-profile view (`GET /university/supervisors/me`).
-  - Built [`StudentPortalPage`](file:///home/yoni/yinternproject%20/frontend/src/features/student/pages/StudentPortalPage.tsx) (`/student` in [`AppRouter.tsx`](file:///home/yoni/yinternproject%20/frontend/src/routes/AppRouter.tsx)) for academic profile edits, department-prioritized supervisor selection with privacy acknowledgement, and link history.
+  - Added `"Create Independent Account – for individuals who are not registered through a university"` tab inside [`RegisterInstitutionPage`](file:///home/yoni/yinternproject%20/frontend/src/features/institutions/pages/RegisterInstitutionPage.tsx) (`/register`), linked from [`LoginPage`](file:///home/yoni/yinternproject%20/frontend/src/features/auth/pages/LoginPage.tsx) and [`LandingPage`](file:///home/yoni/yinternproject%20/frontend/src/features/landing/pages/LandingPage.tsx).
+  - Built [`StudentPortalPage`](file:///home/yoni/yinternproject%20/frontend/src/features/student/pages/StudentPortalPage.tsx) (`/student` in [`AppRouter.tsx`](file:///home/yoni/yinternproject%20/frontend/src/routes/AppRouter.tsx)) for academic & independent applicant profile edits, plus department-prioritized supervisor selection with privacy acknowledgement and link history for university-enrolled students.
 
 ---
 
@@ -69,10 +70,11 @@
 | `POST` | `/api/v1/university/students/{student_id}/issue-reset-code` | `UNIVERSITY_ADMIN` (`VERIFIED`) | `200` `CodeIssueResponse` | `ACTIVE` only |
 | `POST` | `/api/v1/university/students/{student_id}/deactivate` | `UNIVERSITY_ADMIN` (`VERIFIED`) | `200` `EnrolledStudentPublic` | Non-destructive; revokes sessions |
 | `POST` | `/api/v1/university/students/{student_id}/reactivate` | `UNIVERSITY_ADMIN` (`VERIFIED`) | `200` `EnrolledStudentPublic` | Restores account status with reason |
-| `GET` | `/api/v1/student/me` | `STUDENT` | `200` `StudentPortalProfile` | Own profile, membership, current + history links |
+| `POST` | `/api/v1/student/register` | Public (IP rate-limited) | `201` `IndependentStudentRegisterResponse` | Independent individual registration with email & password (`account_type = INDEPENDENT`, `409` dup email) |
+| `GET` | `/api/v1/student/me` | `STUDENT` | `200` `StudentPortalProfile` | Own profile, optional membership (`INSTITUTIONAL`/`INDEPENDENT`), current + history links |
 | `PATCH` | `/api/v1/student/me` | `STUDENT` | `200` `StudentPortalProfile` | Edits `full_name`, `phone`, `bio`, `skills`, `github_url`, `linkedin_url` |
-| `GET` | `/api/v1/student/supervisors` | `STUDENT` | `200` `EligibleSupervisorListResponse` | Active own-university supervisors; own department first |
-| `POST` | `/api/v1/student/me/supervisor-link` | `STUDENT` | `200` `StudentPortalProfile` | Requires privacy ack; closes old link; blocks cross-uni & inactive |
+| `GET` | `/api/v1/student/supervisors` | `STUDENT` | `200` `EligibleSupervisorListResponse` | Active own-university supervisors; own department first (`403` for independent accounts) |
+| `POST` | `/api/v1/student/me/supervisor-link` | `STUDENT` | `200` `StudentPortalProfile` | Requires privacy ack; closes old link; blocks cross-uni, inactive, and independent accounts |
 
 ---
 

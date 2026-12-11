@@ -35,18 +35,21 @@ export function StudentPortalPage() {
       setLoading(true);
       setErrorMessage(null);
       try {
-        const [profileData, supData] = await Promise.all([
-          studentApi.getMyProfile(signal),
-          studentApi.listEligibleSupervisors(supSearch, signal),
-        ]);
+        const profileData = await studentApi.getMyProfile(signal);
         setProfile(profileData);
-        setSupervisors(supData.items);
         setFullName(profileData.full_name);
         setPhone(profileData.phone ?? "");
         setBio(profileData.bio ?? "");
         setSkills(profileData.skills ?? "");
         setGithubUrl(profileData.github_url ?? "");
         setLinkedinUrl(profileData.linkedin_url ?? "");
+
+        if (profileData.account_type === "INSTITUTIONAL") {
+          const supData = await studentApi.listEligibleSupervisors(supSearch, signal);
+          setSupervisors(supData.items);
+        } else {
+          setSupervisors([]);
+        }
       } catch (err: unknown) {
         if (err instanceof DOMException && err.name === "AbortError") return;
         setErrorMessage(err instanceof Error ? err.message : "Failed to load student workspace.");
@@ -131,12 +134,25 @@ export function StudentPortalPage() {
                 <h2 id="student-profile-heading" style={{ margin: 0 }}>
                   {profile.full_name}
                 </h2>
-                <p className="muted" style={{ margin: "0.2rem 0 0" }}>
-                  {profile.university_name} · {profile.department_name} · Student ID{" "}
-                  <strong>{profile.student_code}</strong> · Batch {profile.batch}
-                </p>
+                {profile.account_type === "INSTITUTIONAL" ? (
+                  <p className="muted" style={{ margin: "0.2rem 0 0" }}>
+                    {profile.university_name} · {profile.department_name} · Student ID{" "}
+                    <strong>{profile.student_code}</strong> · Batch {profile.batch}
+                  </p>
+                ) : (
+                  <p className="muted" style={{ margin: "0.2rem 0 0" }}>
+                    Independent Applicant · Direct Registration · {profile.email}
+                  </p>
+                )}
               </div>
-              <StatusBadge variant="success" label="Active Student" />
+              <StatusBadge
+                variant="success"
+                label={
+                  profile.account_type === "INSTITUTIONAL"
+                    ? "Active Student"
+                    : "Independent Account"
+                }
+              />
             </div>
 
             {profileNotice && (
@@ -222,14 +238,15 @@ export function StudentPortalPage() {
             </form>
           </section>
 
-          <section className="card" aria-labelledby="supervisor-link-heading">
-            <h3 id="supervisor-link-heading" style={{ marginTop: 0, marginBottom: "0.25rem" }}>
-              University Supervisor Link
-            </h3>
-            <p className="muted" style={{ marginTop: 0 }}>
-              Record the academic supervisor assigned to you by your department. Changing your
-              supervisor keeps past records intact.
-            </p>
+          {profile.account_type === "INSTITUTIONAL" ? (
+            <section className="card" aria-labelledby="supervisor-link-heading">
+              <h3 id="supervisor-link-heading" style={{ marginTop: 0, marginBottom: "0.25rem" }}>
+                University Supervisor Link
+              </h3>
+              <p className="muted" style={{ marginTop: 0 }}>
+                Record the academic supervisor assigned to you by your department. Changing your
+                supervisor keeps past records intact.
+              </p>
 
             {linkNotice && (
               <div className="state-box state-box--success" style={{ marginBottom: "0.9rem" }} role="status">
@@ -397,7 +414,25 @@ export function StudentPortalPage() {
                 </div>
               )}
             </div>
-          </section>
+            </section>
+          ) : (
+            <section className="card" aria-labelledby="independent-pathway-heading">
+              <h3 id="independent-pathway-heading" style={{ marginTop: 0, marginBottom: "0.35rem" }}>
+                Direct Independent Application Pathway
+              </h3>
+              <p className="muted" style={{ marginTop: 0 }}>
+                Your account was registered independently rather than through a university, so no
+                academic supervisor link is needed.
+              </p>
+              <div className="portal-banner portal-banner--success">
+                <strong>Profile Ready for Employer Opportunities</strong>
+                <span>
+                  Keep your biography, skills, GitHub, and LinkedIn up to date above so host
+                  employers can review your profile when you apply directly for internships.
+                </span>
+              </div>
+            </section>
+          )}
         </>
       )}
     </>

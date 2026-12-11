@@ -125,7 +125,10 @@ export function LandingPage() {
                 <span className="landing-quick-pill__dot" />
                 {PLATFORM_MOTTO}
               </span>
-              <Link to="/register" className="landing-hero__text-cta">
+              <Link to="/register?type=independent" className="landing-hero__text-cta">
+                Create Independent Account <ArrowRightIcon />
+              </Link>
+              <Link to="/register?type=university" className="landing-hero__text-cta">
                 Register Institution <ArrowRightIcon />
               </Link>
               <Link to="/reset-password" className="landing-hero__text-cta">

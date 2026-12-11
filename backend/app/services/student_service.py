@@ -11,6 +11,8 @@ from starlette import status
 from app.auth.policies import require_same_tenant
 from app.core.config import Settings
 from app.core.exceptions import AppError
+from app.core.rate_limit import rate_limiter
+from app.core.security import hash_password
 from app.models.department import Department
 from app.models.enums import UserRole, UserStatus
 from app.models.institutional_membership import InstitutionalMembership
@@ -23,7 +25,7 @@ from app.repositories.department_repository import DepartmentRepository
 from app.repositories.student_repository import StudentRepository
 from app.repositories.supervisor_link_repository import SupervisorLinkRepository
 from app.repositories.supervisor_repository import SupervisorRepository
-from app.repositories.user_repository import UserRepository
+from app.repositories.user_repository import UserRepository, normalize_email
 from app.schemas.enrollment import (
     EnrolledStudentCreateRequest,
     EnrolledStudentPublic,
@@ -31,6 +33,7 @@ from app.schemas.enrollment import (
 )
 from app.schemas.student import (
     EligibleSupervisorOption,
+    IndependentStudentRegisterRequest,
     StudentPortalProfile,
     StudentProfileUpdateRequest,
     SupervisorLinkCreateRequest,
@@ -354,37 +357,135 @@ class StudentService:
         return _to_enrolled_student_public(student, membership, user, dept, sup)
 
     # ---------------------------------------------------------
-    # Student Portal Self-Service & Supervisor Links
+    # Independent Self-Registration & Student Portal Self-Service
     # ---------------------------------------------------------
+    def register_independent_student(
+        self,
+        payload: IndependentStudentRegisterRequest,
+        client_ip: str,
+    ) -> tuple[User, StudentPortalProfile]:
+        """Register an active independent individual without university enrollment."""
+        rate_limiter.check_and_record(
+            key=f"independent_register:{client_ip}",
+            max_attempts=self.settings.registration_ip_rate_limit_max,
+            window_seconds=self.settings.registration_ip_rate_limit_window_seconds,
+        )
+
+        email = normalize_email(str(payload.email))
+        if self.user_repo.get_by_email(email) is not None:
+            raise AppError(
+                code="EMAIL_ALREADY_EXISTS",
+                message="An account with this email address already exists.",
+                status_code=status.HTTP_409_CONFLICT,
+            )
+
+        now = datetime.now(timezone.utc)
+        user = User(
+            email=email,
+            full_name=payload.full_name,
+            password_hash=hash_password(payload.password),
+            role=UserRole.STUDENT,
+            status=UserStatus.ACTIVE,
+            university_id=None,
+            organization_id=None,
+            status_changed_at=now,
+            status_reason="Self-registered independent individual",
+        )
+        try:
+            self.user_repo.create(user)
+            user.created_by = user.id
+            student = Student(
+                user_id=user.id,
+                full_name=payload.full_name,
+                phone=payload.phone,
+                created_by=user.id,
+                updated_by=user.id,
+            )
+            self.student_repo.create(student)
+            self.db.commit()
+        except IntegrityError as exc:
+            self.db.rollback()
+            raise AppError(
+                code="EMAIL_ALREADY_EXISTS",
+                message="An account with this email address already exists.",
+                status_code=status.HTTP_409_CONFLICT,
+            ) from exc
+
+        self.db.refresh(user)
+        self.db.refresh(student)
+        logger.info("Independent individual registered user_id=%s student_id=%s", user.id, student.id)
+        return user, self._build_portal_profile(student, user, None, None, None)
+
     def _load_self(
         self,
         actor: User,
         for_update: bool = False,
-    ) -> tuple[Student, InstitutionalMembership, User, Department, University]:
-        found = self.student_repo.get_by_user_id(actor.id, for_update=for_update)
+    ) -> tuple[Student, User, InstitutionalMembership | None, Department | None, University | None]:
+        found = self.student_repo.get_portal_record_by_user_id(actor.id, for_update=for_update)
         if found is None:
             raise AppError(
                 code="STUDENT_PROFILE_NOT_FOUND",
-                message="Student enrollment profile was not found.",
+                message="Student profile was not found.",
                 status_code=status.HTTP_404_NOT_FOUND,
             )
         return found
 
+    def _require_institutional_membership(
+        self,
+        membership: InstitutionalMembership | None,
+    ) -> InstitutionalMembership:
+        if membership is None:
+            raise AppError(
+                code="INDEPENDENT_ACCOUNT_NO_SUPERVISOR",
+                message="Independent accounts apply directly without a university supervisor link.",
+                status_code=status.HTTP_403_FORBIDDEN,
+            )
+        return membership
+
     def _build_portal_profile(
         self,
         student: Student,
-        membership: InstitutionalMembership,
         user: User,
-        dept: Department,
-        university: University,
+        membership: InstitutionalMembership | None,
+        dept: Department | None,
+        university: University | None,
     ) -> StudentPortalProfile:
-        history_rows = self.link_repo.list_history_for_membership(membership.id)
-        history = [_to_link_record(link, sup, sup_dept, sup_user) for link, sup, sup_dept, sup_user in history_rows]
-        current = next((item for item in history if item.ended_at is None), None)
+        if membership is not None and dept is not None and university is not None:
+            history_rows = self.link_repo.list_history_for_membership(membership.id)
+            history = [
+                _to_link_record(link, sup, sup_dept, sup_user)
+                for link, sup, sup_dept, sup_user in history_rows
+            ]
+            current = next((item for item in history if item.ended_at is None), None)
+            return StudentPortalProfile(
+                id=student.id,
+                user_id=student.user_id,
+                account_type="INSTITUTIONAL",
+                membership_id=membership.id,
+                email=user.email,
+                full_name=student.full_name,
+                phone=student.phone,
+                bio=student.bio,
+                skills=student.skills,
+                github_url=student.github_url,
+                linkedin_url=student.linkedin_url,
+                university_id=university.id,
+                university_name=university.name,
+                department_id=dept.id,
+                department_name=dept.name,
+                student_code=membership.student_code,
+                batch=membership.batch,
+                current_supervisor_link=current,
+                supervisor_link_history=history,
+                created_at=student.created_at,
+                updated_at=student.updated_at,
+            )
+
         return StudentPortalProfile(
             id=student.id,
             user_id=student.user_id,
-            membership_id=membership.id,
+            account_type="INDEPENDENT",
+            membership_id=None,
             email=user.email,
             full_name=student.full_name,
             phone=student.phone,
@@ -392,22 +493,22 @@ class StudentService:
             skills=student.skills,
             github_url=student.github_url,
             linkedin_url=student.linkedin_url,
-            university_id=university.id,
-            university_name=university.name,
-            department_id=dept.id,
-            department_name=dept.name,
-            student_code=membership.student_code,
-            batch=membership.batch,
-            current_supervisor_link=current,
-            supervisor_link_history=history,
+            university_id=None,
+            university_name=None,
+            department_id=None,
+            department_name=None,
+            student_code=None,
+            batch=None,
+            current_supervisor_link=None,
+            supervisor_link_history=[],
             created_at=student.created_at,
             updated_at=student.updated_at,
         )
 
     def get_my_profile(self, actor: User) -> StudentPortalProfile:
-        """Return authenticated student's self profile, enrollment details, and supervisor links."""
-        student, membership, user, dept, uni = self._load_self(actor)
-        return self._build_portal_profile(student, membership, user, dept, uni)
+        """Return authenticated student or independent individual profile and supervisor links."""
+        student, user, membership, dept, uni = self._load_self(actor)
+        return self._build_portal_profile(student, user, membership, dept, uni)
 
     def update_my_profile(
         self,
@@ -415,7 +516,7 @@ class StudentService:
         payload: StudentProfileUpdateRequest,
     ) -> StudentPortalProfile:
         """Update authenticated student's own editable profile fields (FR-STU-01, FR-STU-05)."""
-        student, membership, user, dept, uni = self._load_self(actor, for_update=True)
+        student, user, membership, dept, uni = self._load_self(actor, for_update=True)
         for field_name in payload.model_fields_set:
             value = getattr(payload, field_name)
             setattr(student, field_name, value)
@@ -425,7 +526,7 @@ class StudentService:
         self.db.commit()
         self.db.refresh(student)
         self.db.refresh(user)
-        return self._build_portal_profile(student, membership, user, dept, uni)
+        return self._build_portal_profile(student, user, membership, dept, uni)
 
     def list_eligible_supervisors(
         self,
@@ -433,10 +534,11 @@ class StudentService:
         search: str | None = None,
     ) -> list[EligibleSupervisorOption]:
         """List active supervisors in student's own university with own department first (FR-SUP-01..02)."""
-        _, membership, _, _, _ = self._load_self(actor)
+        _, _, membership, _, _ = self._load_self(actor)
+        own_membership = self._require_institutional_membership(membership)
         rows = self.supervisor_repo.list_eligible_for_student(
-            university_id=membership.university_id,
-            own_department_id=membership.department_id,
+            university_id=own_membership.university_id,
+            own_department_id=own_membership.department_id,
             search=search,
         )
         return [
@@ -447,7 +549,7 @@ class StudentService:
                 email=sup_user.email,
                 department_id=dept.id,
                 department_name=dept.name,
-                is_own_department=(dept.id == membership.department_id),
+                is_own_department=(dept.id == own_membership.department_id),
             )
             for sup, sup_user, dept in rows
         ]
@@ -458,7 +560,8 @@ class StudentService:
         payload: SupervisorLinkCreateRequest,
     ) -> StudentPortalProfile:
         """Record or switch current supervisor, preserving history cleanly (FR-SUP-01/03/07, AC-08..10)."""
-        student, membership, user, dept, uni = self._load_self(actor)
+        student, user, membership, dept, uni = self._load_self(actor)
+        own_membership = self._require_institutional_membership(membership)
 
         if payload.supervisor_id is not None:
             found = self.supervisor_repo.get_detail_by_id(payload.supervisor_id)
@@ -469,7 +572,7 @@ class StudentService:
                     status_code=status.HTTP_404_NOT_FOUND,
                 )
             target_sup, target_user, _ = found
-            if target_sup.university_id != membership.university_id:
+            if target_sup.university_id != own_membership.university_id:
                 raise AppError(
                     code="CROSS_UNIVERSITY_SUPERVISOR_FORBIDDEN",
                     message="You can only link to a supervisor from your own university.",
@@ -477,7 +580,7 @@ class StudentService:
                 )
         else:
             found = self.supervisor_repo.resolve_within_university(
-                membership.university_id,
+                own_membership.university_id,
                 supervisor_code=payload.supervisor_code,
             )
             if found is None:
@@ -496,7 +599,7 @@ class StudentService:
             )
 
         now = datetime.now(timezone.utc)
-        open_link = self.link_repo.get_open_for_membership(membership.id, for_update=True)
+        open_link = self.link_repo.get_open_for_membership(own_membership.id, for_update=True)
         if open_link is not None:
             if open_link.supervisor_id == target_sup.id:
                 raise AppError(
@@ -509,7 +612,7 @@ class StudentService:
             self.db.flush()
 
         new_link = SupervisorLink(
-            membership_id=membership.id,
+            membership_id=own_membership.id,
             supervisor_id=target_sup.id,
             linked_at=now,
             created_by=actor.id,
@@ -519,7 +622,7 @@ class StudentService:
         logger.info(
             "Supervisor linked student_id=%s membership_id=%s supervisor_id=%s",
             student.id,
-            membership.id,
+            own_membership.id,
             target_sup.id,
         )
-        return self._build_portal_profile(student, membership, user, dept, uni)
+        return self._build_portal_profile(student, user, own_membership, dept, uni)

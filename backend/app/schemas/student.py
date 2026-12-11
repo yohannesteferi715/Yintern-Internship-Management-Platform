@@ -1,16 +1,42 @@
 """Pydantic schemas for Student self-service profile and Supervisor Links (FR-STU-01, FR-SUP-01..09)."""
 
 from datetime import datetime
+from typing import Literal
 import uuid
 
 from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 
+from app.schemas.auth import UserPublic, _validate_password_strength
 from app.schemas.institutions import (
     normalize_website_url,
     strip_optional_text,
     strip_required_text,
 )
 from app.schemas.university import reject_explicit_nulls
+
+
+class IndependentStudentRegisterRequest(BaseModel):
+    """Public self-registration payload for individuals not enrolled through a university."""
+
+    full_name: str = Field(min_length=2, max_length=255)
+    email: EmailStr
+    password: str = Field(min_length=8, max_length=128)
+    phone: str | None = Field(default=None, max_length=50)
+
+    @field_validator("full_name")
+    @classmethod
+    def check_full_name(cls, value: str) -> str:
+        return strip_required_text(value, 2, "Full name")
+
+    @field_validator("password")
+    @classmethod
+    def check_password(cls, value: str) -> str:
+        return _validate_password_strength(value)
+
+    @field_validator("phone")
+    @classmethod
+    def check_phone(cls, value: str | None) -> str | None:
+        return strip_optional_text(value)
 
 
 class StudentProfileUpdateRequest(BaseModel):
@@ -101,11 +127,12 @@ class SupervisorLinkCreateRequest(BaseModel):
 
 
 class StudentPortalProfile(BaseModel):
-    """Complete authenticated student profile, enrollment context, and supervisor links."""
+    """Complete authenticated student/individual profile, optional enrollment, and supervisor links."""
 
     id: uuid.UUID
     user_id: uuid.UUID
-    membership_id: uuid.UUID
+    account_type: Literal["INSTITUTIONAL", "INDEPENDENT"]
+    membership_id: uuid.UUID | None = None
     email: EmailStr
     full_name: str
     phone: str | None = None
@@ -113,13 +140,20 @@ class StudentPortalProfile(BaseModel):
     skills: str | None = None
     github_url: str | None = None
     linkedin_url: str | None = None
-    university_id: uuid.UUID
-    university_name: str
-    department_id: uuid.UUID
-    department_name: str
-    student_code: str
-    batch: str
+    university_id: uuid.UUID | None = None
+    university_name: str | None = None
+    department_id: uuid.UUID | None = None
+    department_name: str | None = None
+    student_code: str | None = None
+    batch: str | None = None
     current_supervisor_link: SupervisorLinkRecord | None = None
     supervisor_link_history: list[SupervisorLinkRecord] = Field(default_factory=list)
     created_at: datetime
     updated_at: datetime
+
+
+class IndependentStudentRegisterResponse(BaseModel):
+    """Response returned after self-registering an independent individual account."""
+
+    user: UserPublic
+    profile: StudentPortalProfile

@@ -1,20 +1,38 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { getPortalPathForRole } from "../../../types/api";
 import { AuthGlassLayout } from "../../auth/components/AuthGlassLayout";
 import { PasswordInput } from "../../auth/components/PasswordInput";
 import { useAuth } from "../../auth/context/AuthContext";
+import { studentApi } from "../../student/api/studentApi";
 import { institutionApi } from "../api/institutionApi";
 
-type RegisterKind = "university" | "organization";
+type RegisterKind = "independent" | "university" | "organization";
+
+function resolveKindParam(raw: string | null): RegisterKind {
+  if (raw === "university") return "university";
+  if (raw === "organization") return "organization";
+  return "independent";
+}
 
 export function RegisterInstitutionPage() {
   const { user, isAuthenticated } = useAuth();
-  const [searchParams] = useSearchParams();
-  const initialKind: RegisterKind =
-    searchParams.get("type") === "organization" ? "organization" : "university";
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [kind, setKind] = useState<RegisterKind>(() => resolveKindParam(searchParams.get("type")));
 
-  const [kind, setKind] = useState<RegisterKind>(initialKind);
+  useEffect(() => {
+    const param = searchParams.get("type");
+    if (param) {
+      setKind(resolveKindParam(param));
+    }
+  }, [searchParams]);
+
+  const [indFullName, setIndFullName] = useState("");
+  const [indEmail, setIndEmail] = useState("");
+  const [indPhone, setIndPhone] = useState("");
+  const [indPassword, setIndPassword] = useState("");
+  const [indConfirmPassword, setIndConfirmPassword] = useState("");
+
   const [name, setName] = useState("");
   const [country, setCountry] = useState("");
   const [city, setCity] = useState("");
@@ -34,12 +52,49 @@ export function RegisterInstitutionPage() {
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [registeredInfo, setRegisteredInfo] = useState<{
-    institutionName: string;
-    adminEmail: string;
+    kind: RegisterKind;
+    title: string;
+    email: string;
   } | null>(null);
 
   if (isAuthenticated && user) {
     return <Navigate to={getPortalPathForRole(user.role)} replace />;
+  }
+
+  function handleSelectKind(next: RegisterKind) {
+    setKind(next);
+    setErrorMessage(null);
+    setSearchParams({ type: next }, { replace: true });
+  }
+
+  async function handleIndependentSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setErrorMessage(null);
+    if (indPassword !== indConfirmPassword) {
+      setErrorMessage("Passwords do not match.");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const res = await studentApi.registerIndependent({
+        full_name: indFullName,
+        email: indEmail,
+        password: indPassword,
+        phone: indPhone.trim() ? indPhone.trim() : null,
+      });
+      setRegisteredInfo({
+        kind: "independent",
+        title: res.user.full_name,
+        email: res.user.email,
+      });
+    } catch (err: unknown) {
+      setErrorMessage(
+        err instanceof Error ? err.message : "Failed to create independent account."
+      );
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -70,8 +125,9 @@ export function RegisterInstitutionPage() {
       if (kind === "university") {
         const res = await institutionApi.registerUniversity(commonPayload);
         setRegisteredInfo({
-          institutionName: res.university.name,
-          adminEmail: res.admin_user.email,
+          kind: "university",
+          title: res.university.name,
+          email: res.admin_user.email,
         });
       } else {
         const res = await institutionApi.registerOrganization({
@@ -79,8 +135,9 @@ export function RegisterInstitutionPage() {
           industry: industry.trim() ? industry.trim() : null,
         });
         setRegisteredInfo({
-          institutionName: res.organization.name,
-          adminEmail: res.admin_user.email,
+          kind: "organization",
+          title: res.organization.name,
+          email: res.admin_user.email,
         });
       }
     } catch (err: unknown) {
@@ -94,8 +151,12 @@ export function RegisterInstitutionPage() {
 
   return (
     <AuthGlassLayout
-      title="Institution Registration"
-      subtitle="Onboard your university or host organization on Yintren"
+      title={kind === "independent" ? "Create Account" : "Institution Registration"}
+      subtitle={
+        kind === "independent"
+          ? "Create Independent Account — for individuals who are not registered through a university"
+          : "Onboard your university or host organization on Yintren"
+      }
       wide
     >
       {errorMessage && (
@@ -106,12 +167,19 @@ export function RegisterInstitutionPage() {
 
       {registeredInfo ? (
         <div className="auth-glass-form">
-          <div className="auth-glass-alert auth-glass-alert--success" role="status">
-            <strong>{registeredInfo.institutionName}</strong> has been registered and is now{" "}
-            <strong>awaiting verification</strong>. You can sign in right away as{" "}
-            <strong>{registeredInfo.adminEmail}</strong> to check review updates or refine your
-            organization details.
-          </div>
+          {registeredInfo.kind === "independent" ? (
+            <div className="auth-glass-alert auth-glass-alert--success" role="status">
+              Welcome, <strong>{registeredInfo.title}</strong>! Your independent applicant account (
+              <strong>{registeredInfo.email}</strong>) is ready. Sign in using your email and
+              password on the login page to open your portal.
+            </div>
+          ) : (
+            <div className="auth-glass-alert auth-glass-alert--success" role="status">
+              <strong>{registeredInfo.title}</strong> has been registered and is now{" "}
+              <strong>awaiting verification</strong>. You can sign in right away as{" "}
+              <strong>{registeredInfo.email}</strong> to check review updates or refine your details.
+            </div>
+          )}
           <Link
             className="auth-glass-submit"
             to="/login"
@@ -122,42 +190,124 @@ export function RegisterInstitutionPage() {
               textDecoration: "none",
             }}
           >
-            Sign In to Check Status
+            {registeredInfo.kind === "independent"
+              ? "Sign In to Student Portal"
+              : "Sign In to Check Status"}
           </Link>
         </div>
       ) : (
         <>
-          <div className="auth-type-switch" role="tablist" aria-label="Institution type">
+          <div
+            className="auth-type-switch auth-type-switch--three"
+            role="tablist"
+            aria-label="Registration account type"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={kind === "independent"}
+              className={`auth-type-switch__btn ${kind === "independent" ? "is-active" : ""}`}
+              onClick={() => handleSelectKind("independent")}
+            >
+              <span>Create Independent Account</span>
+              <span className="auth-type-switch__sub">
+                Not registered through a university
+              </span>
+            </button>
             <button
               type="button"
               role="tab"
               aria-selected={kind === "university"}
               className={`auth-type-switch__btn ${kind === "university" ? "is-active" : ""}`}
-              onClick={() => {
-                setKind("university");
-                setErrorMessage(null);
-              }}
+              onClick={() => handleSelectKind("university")}
             >
-              University / College
+              <span>University / College</span>
+              <span className="auth-type-switch__sub">Campus coordinators</span>
             </button>
             <button
               type="button"
               role="tab"
               aria-selected={kind === "organization"}
               className={`auth-type-switch__btn ${kind === "organization" ? "is-active" : ""}`}
-              onClick={() => {
-                setKind("organization");
-                setErrorMessage(null);
-              }}
+              onClick={() => handleSelectKind("organization")}
             >
-              Host Employer / Company
+              <span>Host Employer / Company</span>
+              <span className="auth-type-switch__sub">Organizations &amp; mentors</span>
             </button>
           </div>
 
-          <form className="auth-glass-form" onSubmit={handleSubmit}>
-            <div className="auth-section-label">
-              {kind === "university" ? "University Details" : "Employer / Organization Details"}
-            </div>
+          {kind === "independent" ? (
+            <form className="auth-glass-form" onSubmit={handleIndependentSubmit}>
+              <div className="auth-info-note">
+                <strong>Create Independent Account</strong> — for individuals who are not registered
+                through a university. After signing up, use the same Sign In page with your email
+                and password.
+              </div>
+
+              <div className="auth-glass-grid">
+                <div className="auth-glass-field">
+                  <label htmlFor="ind-full-name">Full Name</label>
+                  <input
+                    id="ind-full-name"
+                    type="text"
+                    required
+                    minLength={2}
+                    placeholder="Dawit Bekele"
+                    value={indFullName}
+                    onChange={(e) => setIndFullName(e.target.value)}
+                  />
+                </div>
+
+                <div className="auth-glass-field">
+                  <label htmlFor="ind-phone">Phone (optional)</label>
+                  <input
+                    id="ind-phone"
+                    type="text"
+                    placeholder="+251 911 223344"
+                    value={indPhone}
+                    onChange={(e) => setIndPhone(e.target.value)}
+                  />
+                </div>
+
+                <div className="auth-glass-field auth-glass-grid__full">
+                  <label htmlFor="ind-email">Email</label>
+                  <input
+                    id="ind-email"
+                    type="email"
+                    required
+                    autoComplete="email"
+                    placeholder="you@example.com"
+                    value={indEmail}
+                    onChange={(e) => setIndEmail(e.target.value)}
+                  />
+                </div>
+
+                <PasswordInput
+                  id="ind-password"
+                  label="Choose Password (minimum 8 characters)"
+                  value={indPassword}
+                  onChange={setIndPassword}
+                  autoComplete="new-password"
+                />
+
+                <PasswordInput
+                  id="ind-confirm-password"
+                  label="Confirm Password"
+                  value={indConfirmPassword}
+                  onChange={setIndConfirmPassword}
+                  autoComplete="new-password"
+                />
+              </div>
+
+              <button className="auth-glass-submit" type="submit" disabled={submitting}>
+                {submitting ? "Creating account..." : "Create Independent Account"}
+              </button>
+            </form>
+          ) : (
+            <form className="auth-glass-form" onSubmit={handleSubmit}>
+              <div className="auth-section-label">
+                {kind === "university" ? "University Details" : "Employer / Organization Details"}
+              </div>
 
             <div className="auth-glass-grid">
               <div className="auth-glass-field">
@@ -338,18 +488,22 @@ export function RegisterInstitutionPage() {
               />
             </div>
 
-            <button className="auth-glass-submit" type="submit" disabled={submitting}>
-              {submitting
-                ? "Submitting registration..."
-                : `Submit ${kind === "university" ? "University" : "Employer"} Registration`}
-            </button>
-          </form>
+              <button className="auth-glass-submit" type="submit" disabled={submitting}>
+                {submitting
+                  ? "Submitting registration..."
+                  : `Submit ${kind === "university" ? "University" : "Employer"} Registration`}
+              </button>
+            </form>
+          )}
         </>
       )}
 
       <div className="auth-glass-footer">
         <span>
-          Already registered or verified? <Link to="/login">Sign in to your portal</Link>
+          Already have an account? <Link to="/login">Sign in on the login page</Link>
+        </span>
+        <span>
+          Invited by your university or employer? <Link to="/activate">Activate your account</Link>
         </span>
       </div>
     </AuthGlassLayout>

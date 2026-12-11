@@ -305,3 +305,100 @@ def test_ac08_ac09_ac10_student_profile_and_supervisor_link_switching(
     assert len(closed_links) == 1
     assert closed_links[0]["supervisor_id"] == sup_cs_id
     assert closed_links[0]["end_reason"] == "Changed by student"
+
+
+def test_independent_student_registration_login_profile_and_guards(
+    client: TestClient,
+    seeded_super_admin: User,
+) -> None:
+    """FR-STU-08/05/01 & FR-IAM-12: Independent signup, immediate login, self profile, and supervisor block."""
+    reg = client.post(
+        "/api/v1/student/register",
+        json={
+            "full_name": "Dawit Bekele",
+            "email": "DAWIT.BEKELE@example.org",
+            "password": "StrongPassword123!",
+            "phone": "+251911223344",
+        },
+    )
+    assert reg.status_code == 201, reg.text
+    reg_body = reg.json()
+    assert reg_body["user"]["role"] == "STUDENT"
+    assert reg_body["user"]["status"] == "ACTIVE"
+    assert reg_body["user"]["university_id"] is None
+    assert reg_body["profile"]["account_type"] == "INDEPENDENT"
+    assert reg_body["profile"]["membership_id"] is None
+
+    # Sign in via the exact same /auth/login endpoint
+    ind_token = _login(client, "dawit.bekele@example.org", "StrongPassword123!")
+
+    # View and update independent profile cleanly
+    me = client.get(
+        "/api/v1/student/me",
+        headers={"Authorization": f"Bearer {ind_token}"},
+    )
+    assert me.status_code == 200
+    assert me.json()["account_type"] == "INDEPENDENT"
+
+    updated = client.patch(
+        "/api/v1/student/me",
+        json={
+            "bio": "Self-taught full-stack developer applying directly to tech internships.",
+            "skills": "Python, TypeScript, PostgreSQL",
+            "github_url": "https://github.com/dawitb",
+        },
+        headers={"Authorization": f"Bearer {ind_token}"},
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["github_url"] == "https://github.com/dawitb"
+    assert updated.json()["skills"] == "Python, TypeScript, PostgreSQL"
+
+    # Independent applicants do not link a university supervisor
+    sup_list = client.get(
+        "/api/v1/student/supervisors",
+        headers={"Authorization": f"Bearer {ind_token}"},
+    )
+    assert sup_list.status_code == 403
+    assert sup_list.json()["error"]["code"] == "INDEPENDENT_ACCOUNT_NO_SUPERVISOR"
+
+    link_attempt = client.post(
+        "/api/v1/student/me/supervisor-link",
+        json={"supervisor_code": "ANY-1", "acknowledge_privacy_notice": True},
+        headers={"Authorization": f"Bearer {ind_token}"},
+    )
+    assert link_attempt.status_code == 403
+    assert link_attempt.json()["error"]["code"] == "INDEPENDENT_ACCOUNT_NO_SUPERVISOR"
+
+    # Duplicate email rejected cleanly across both independent signup & university student enrollment (FR-IAM-12)
+    dup_ind = client.post(
+        "/api/v1/student/register",
+        json={
+            "full_name": "Duplicate User",
+            "email": "dawit.bekele@example.org",
+            "password": "StrongPassword123!",
+        },
+    )
+    assert dup_ind.status_code == 409
+    assert dup_ind.json()["error"]["code"] == "EMAIL_ALREADY_EXISTS"
+
+    sa_token = _login(client, seeded_super_admin.email, "SuperSecretPassword123!")
+    _, uni_token, cs_id, _ = _setup_verified_university_with_depts(
+        client,
+        sa_token,
+        name="Independent Conflict Uni",
+        reg_no="UNI-IND-1",
+        admin_email="admin@conflict-uni.edu",
+    )
+    dup_uni_stu = client.post(
+        "/api/v1/university/students",
+        json={
+            "student_code": "UGR/9999/16",
+            "full_name": "Dawit Bekele",
+            "email": "dawit.bekele@example.org",
+            "department_id": cs_id,
+            "batch": "2026",
+        },
+        headers={"Authorization": f"Bearer {uni_token}"},
+    )
+    assert dup_uni_stu.status_code == 409
+    assert dup_uni_stu.json()["error"]["code"] == "EMAIL_ALREADY_EXISTS"

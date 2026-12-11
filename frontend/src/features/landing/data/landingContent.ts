@@ -32,9 +32,9 @@ export interface WorkflowStep {
 export const PLATFORM_MODULES: PlatformModuleCard[] = [
   {
     id: "student",
-    title: "Student Portal",
-    subtitle: "Interns & Graduates",
-    badgeText: "Student Interns",
+    title: "Student & Applicant Portal",
+    subtitle: "University & Independent Seekers",
+    badgeText: "Internship Seekers",
     icon: "student",
     accentHex: "#38bdf8",
     accentSoft: "rgba(56, 189, 248, 0.16)",
@@ -42,11 +42,11 @@ export const PLATFORM_MODULES: PlatformModuleCard[] = [
     ctaLabel: "Sign In to Student Portal",
     ctaPath: "/login",
     description:
-      "A welcoming home for internship students to activate their university invitation and enter their dedicated internship workspace.",
+      "A unified workspace for university-enrolled students using an invite code and independent applicants joining directly with email and password.",
     capabilities: [
-      "Guided activation using your invite code",
-      "Update bio, skills, and portfolio links",
-      "Connect directly with your university supervisor",
+      "Create an independent account or activate a university invite",
+      "Manage bio, skills, and portfolio links in one profile",
+      "Connect with a university supervisor when campus-enrolled",
     ],
   },
   {

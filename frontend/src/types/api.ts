@@ -399,10 +399,13 @@ export interface SupervisorLinkRecord {
   end_reason: string | null;
 }
 
+export type StudentAccountType = "INSTITUTIONAL" | "INDEPENDENT";
+
 export interface StudentPortalProfile {
   id: string;
   user_id: string;
-  membership_id: string;
+  account_type: StudentAccountType;
+  membership_id: string | null;
   email: string;
   full_name: string;
   phone: string | null;
@@ -410,16 +413,28 @@ export interface StudentPortalProfile {
   skills: string | null;
   github_url: string | null;
   linkedin_url: string | null;
-  university_id: string;
-  university_name: string;
-  department_id: string;
-  department_name: string;
-  student_code: string;
-  batch: string;
+  university_id: string | null;
+  university_name: string | null;
+  department_id: string | null;
+  department_name: string | null;
+  student_code: string | null;
+  batch: string | null;
   current_supervisor_link: SupervisorLinkRecord | null;
   supervisor_link_history: SupervisorLinkRecord[];
   created_at: string;
   updated_at: string;
+}
+
+export interface IndependentStudentRegisterRequest {
+  full_name: string;
+  email: string;
+  password: string;
+  phone?: string | null;
+}
+
+export interface IndependentStudentRegisterResponse {
+  user: UserPublic;
+  profile: StudentPortalProfile;
 }
 
 export interface StudentProfileUpdateRequest {

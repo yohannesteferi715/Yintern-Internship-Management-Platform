@@ -1,15 +1,19 @@
-"""Student portal self-service endpoints for profile and supervisor link management."""
+"""Student and independent individual portal endpoints."""
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request, status
 from sqlalchemy.orm import Session
 
 from app.auth.dependencies import require_roles
 from app.core.config import Settings, get_settings
+from app.core.rate_limit import extract_client_ip
 from app.db.session import get_db
 from app.models.enums import UserRole
 from app.models.user import User
+from app.schemas.auth import UserPublic
 from app.schemas.student import (
     EligibleSupervisorListResponse,
+    IndependentStudentRegisterRequest,
+    IndependentStudentRegisterResponse,
     StudentPortalProfile,
     StudentProfileUpdateRequest,
     SupervisorLinkCreateRequest,
@@ -17,6 +21,29 @@ from app.schemas.student import (
 from app.services.student_service import StudentService
 
 router = APIRouter(prefix="/student", tags=["student"])
+
+
+@router.post(
+    "/register",
+    response_model=IndependentStudentRegisterResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Publicly create an Independent Individual account (for applicants not registered through a university)",
+)
+def register_independent_student(
+    payload: IndependentStudentRegisterRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> IndependentStudentRegisterResponse:
+    """Create an active independent Student account with email and password."""
+    user, profile = StudentService(db=db, settings=settings).register_independent_student(
+        payload=payload,
+        client_ip=extract_client_ip(request),
+    )
+    return IndependentStudentRegisterResponse(
+        user=UserPublic.model_validate(user),
+        profile=profile,
+    )
 
 
 @router.get(

@@ -370,22 +370,55 @@ body {
   border: 1px solid rgba(147, 197, 253, 0.24);
 }
 
+.auth-type-switch--three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 .auth-type-switch__btn {
-  padding: 0.55rem 0.75rem;
+  padding: 0.58rem 0.75rem;
   border: none;
   border-radius: 0.48rem;
   font: inherit;
-  font-size: 0.86rem;
+  font-size: 0.85rem;
   font-weight: 600;
   color: #dbeafe;
   background: transparent;
   cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 0.15rem;
   transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.auth-type-switch__sub {
+  font-size: 0.72rem;
+  font-weight: 500;
+  opacity: 0.88;
 }
 
 .auth-type-switch__btn.is-active {
   background: #fbbf24;
   color: #042152;
+}
+
+.auth-info-note {
+  padding: 0.7rem 0.9rem;
+  border-radius: 0.6rem;
+  background: rgba(3, 25, 68, 0.42);
+  border: 1px solid rgba(147, 197, 253, 0.25);
+  color: #e0f2fe;
+  font-size: 0.84rem;
+  line-height: 1.45;
+  margin-bottom: 0.85rem;
+}
+
+@media (max-width: 720px) {
+  .auth-type-switch--three {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-width: 640px) {
