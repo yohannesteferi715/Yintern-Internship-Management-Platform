@@ -8,7 +8,7 @@
   - Deliver non-destructive supervisor deactivation that revokes active sessions and closes open student-supervisor links without deleting history (`FR-UNI-11`, `FR-IAM-15`), plus supervisor self-profile read access (`SRS Section 9`).
   - Enable verified universities to enroll eligible students (`student_code`, `full_name`, `email`, `department_id`, `batch`, optional `phone`) with unique per-university Student IDs, global email uniqueness (`FR-IAM-12`, `AC-05`), activation/reset codes, and without assigning supervisors during registration (`FR-UNI-06`–`FR-UNI-10`).
   - Deliver Student Portal self-service profile updates (`bio`, `skills`, `github_url`, `linkedin_url`, `phone`) and append-only student-recorded Supervisor Links ordered with the student's own department first, enforcing privacy disclosure acknowledgement, single open link constraint, historical preservation across changes, and cross-university/inactive refusal (`FR-STU-01`, `FR-STU-05`, `FR-SUP-01`–`FR-SUP-03`, `FR-SUP-07`, `FR-SUP-09`, `AC-08`–`AC-10`).
-- **Scope of Work**: Strictly **V0 ONLY** (`SRS v1.2` `v0` requirements) **plus Project-Owner Approved Addition (`FR-STU-08`)**: Independent Individual self-registration by email and password sharing the main `/login` and `/student` workspace (`membership_id = None`, `account_type = "INDEPENDENT"`, no university supervisor requirement). `FR-UNI-14` (`v2` bulk CSV/Excel upload) and `FR-STU-09` (per-application `INDEPENDENT` switch for university students) remain deferred; `FR-UNI-11` student notification dispatch hooks cleanly after commit when Stage 12 (`notifications` table) arrives; Stage 11 builds supervisor read-only monitoring atop `SupervisorLink`.
+- **Scope of Work**: Strictly **V0 ONLY** (`SRS v1.2` `v0` requirements) **plus Project-Owner Approved Additions (`FR-STU-08` & `FR-UNI-14` Student Bulk Upload)**: Independent Individual self-registration by email and password sharing the main `/login` and `/student` workspace (`membership_id = None`, `account_type = "INDEPENDENT"`), AND CSV/Excel bulk eligible student registration with row-by-row duplicate/department/validation error reporting and downloadable template + activation code CSV. `FR-UNI-14` supervisor bulk upload and `FR-STU-09` remain deferred; `FR-UNI-11` student notification dispatch hooks cleanly after commit when Stage 12 (`notifications` table) arrives; Stage 11 builds supervisor read-only monitoring atop `SupervisorLink`.
 
 ---
 
@@ -16,7 +16,7 @@
 
 ### 2.1 Backend Implementation (`backend/`)
 - **Dependencies & Models (`backend/requirements.txt`, `app/models/`, `alembic/versions/`)**:
-  - Added `openpyxl>=3.1.0,<4.0.0` for `.xlsx` export generation (`FR-UNI-05`).
+  - Added `openpyxl>=3.1.0,<4.0.0` (export & bulk `.xlsx` parsing) and `python-multipart>=0.0.12,<1.0.0` (multipart CSV/Excel spreadsheet uploads).
   - Created [`UniversitySupervisor`](file:///home/yoni/yinternproject%20/backend/app/models/university_supervisor.py), [`Student`](file:///home/yoni/yinternproject%20/backend/app/models/student.py), [`InstitutionalMembership`](file:///home/yoni/yinternproject%20/backend/app/models/institutional_membership.py), and [`SupervisorLink`](file:///home/yoni/yinternproject%20/backend/app/models/supervisor_link.py), registered in [`app/models/__init__.py`](file:///home/yoni/yinternproject%20/backend/app/models/__init__.py).
   - Created and verified Alembic migration `5dee9c108c47_add_supervisors_students_memberships_.py` including per-university lowercase code unique indexes (`uq_university_supervisors_uni_lower_code`, `uq_institutional_memberships_uni_lower_code`) and partial unique open link index `uq_supervisor_links_open_membership`.
 - **Repositories, Services & Routes**:
@@ -33,7 +33,7 @@
   - Added [`enrollmentApi.ts`](file:///home/yoni/yinternproject%20/frontend/src/features/university/api/enrollmentApi.ts) and [`studentApi.ts`](file:///home/yoni/yinternproject%20/frontend/src/features/student/api/studentApi.ts).
   - Fixed `.form-grid > .field` vertical flex sizing in [`global.css`](file:///home/yoni/yinternproject%20/frontend/src/styles/global.css#L583-L586) so stacked portal fields keep compact spacing on desktop and mobile.
 - **Portals & Views**:
-  - Added [`UniversitySupervisorsPanel`](file:///home/yoni/yinternproject%20/frontend/src/features/university/components/UniversitySupervisorsPanel.tsx) (registration, edit, CSV/Excel export, department/status/search filters, code banner, deactivation link-closure notice) and [`UniversityStudentsPanel`](file:///home/yoni/yinternproject%20/frontend/src/features/university/components/UniversityStudentsPanel.tsx) (enrollment without supervisor field, batch/department/status filters, code controls) inside [`UniversityPortalPage`](file:///home/yoni/yinternproject%20/frontend/src/features/university/pages/UniversityPortalPage.tsx), plus Supervisor self-profile view (`GET /university/supervisors/me`).
+  - Added [`UniversitySupervisorsPanel`](file:///home/yoni/yinternproject%20/frontend/src/features/university/components/UniversitySupervisorsPanel.tsx) (registration, edit, CSV/Excel export, department/status/search filters, code banner, deactivation link-closure notice), [`UniversityStudentsPanel`](file:///home/yoni/yinternproject%20/frontend/src/features/university/components/UniversityStudentsPanel.tsx), and [`BulkStudentUploadBox`](file:///home/yoni/yinternproject%20/frontend/src/features/university/components/BulkStudentUploadBox.tsx) (CSV/Excel bulk upload, template download, activation codes export, row-by-row errors) inside [`UniversityPortalPage`](file:///home/yoni/yinternproject%20/frontend/src/features/university/pages/UniversityPortalPage.tsx), plus Supervisor self-profile view (`GET /university/supervisors/me`).
   - Added `"Create Independent Account – for individuals who are not registered through a university"` tab inside [`RegisterInstitutionPage`](file:///home/yoni/yinternproject%20/frontend/src/features/institutions/pages/RegisterInstitutionPage.tsx) (`/register`), linked from [`LoginPage`](file:///home/yoni/yinternproject%20/frontend/src/features/auth/pages/LoginPage.tsx) and [`LandingPage`](file:///home/yoni/yinternproject%20/frontend/src/features/landing/pages/LandingPage.tsx).
   - Built [`StudentPortalPage`](file:///home/yoni/yinternproject%20/frontend/src/features/student/pages/StudentPortalPage.tsx) (`/student` in [`AppRouter.tsx`](file:///home/yoni/yinternproject%20/frontend/src/routes/AppRouter.tsx)) for academic & independent applicant profile edits, plus department-prioritized supervisor selection with privacy acknowledgement and link history for university-enrolled students.
 
@@ -65,6 +65,8 @@
 | `POST` | `/api/v1/university/supervisors/{supervisor_id}/reactivate` | `UNIVERSITY_ADMIN` (`VERIFIED`) | `200` `SupervisorStatusResponse` | Restores account status with reason |
 | `GET` | `/api/v1/university/students` | `UNIVERSITY_ADMIN` | `200` `EnrolledStudentListResponse` | Includes read-only linked supervisor info |
 | `POST` | `/api/v1/university/students` | `UNIVERSITY_ADMIN` (`VERIFIED`) | `201` `EnrolledStudentCreateResponse` | No supervisor field; `409` dup `student_code` / `email` |
+| `GET` | `/api/v1/university/students/bulk-template` | `UNIVERSITY_ADMIN` (`VERIFIED`) | `200` CSV / XLSX file | Sample template populated with own active department |
+| `POST` | `/api/v1/university/students/bulk` | `UNIVERSITY_ADMIN` (`VERIFIED`) | `200` `BulkStudentUploadResponse` | Parses CSV/Excel (`<=5 MB`, `<=1000` rows); saves valid rows and reports row-by-row errors |
 | `PATCH` | `/api/v1/university/students/{student_id}` | `UNIVERSITY_ADMIN` (`VERIFIED`) | `200` `EnrolledStudentPublic` | `403` cross-university |
 | `POST` | `/api/v1/university/students/{student_id}/regenerate-activation-code` | `UNIVERSITY_ADMIN` (`VERIFIED`) | `200` `CodeIssueResponse` | `PENDING_ACTIVATION` only |
 | `POST` | `/api/v1/university/students/{student_id}/issue-reset-code` | `UNIVERSITY_ADMIN` (`VERIFIED`) | `200` `CodeIssueResponse` | `ACTIVE` only |
@@ -85,10 +87,10 @@ All checks ran **after the final Stage 05 code edits**:
 | Check | Scope / Environment | Result | Details |
 |---|---|---|---|
 | `alembic check` & `alembic current` | Host `.venv` (`5433`) & Docker `backend` | **Passed** | Head `5dee9c108c47`; `No new upgrade operations detected.` |
-| `backend/.venv/bin/pytest` | 34 tests against `internship_platform_test` | **34 Passed, 0 Failed** | `28.24s`; includes `test_supervisors.py`, `test_students_and_links.py` (`AC-04`, `AC-05`, `AC-08`–`AC-10`, `FR-UNI-11`, `FR-UNI-13`). |
-| `docker compose exec -T backend pytest` | 34 tests inside Docker `backend` | **34 Passed, 0 Failed** | `29.89s`. |
-| `cd frontend && npm run typecheck && npm run build` | Node v20 strict `tsc` + Vite | **Passed** | `0` TS errors; `84 modules transformed` in `2.84s`. |
-| Live Docker Compose & E2E checks | `postgres`, `backend`, `frontend` (`healthy`) | **Passed** | Public routes + `/api/v1/health` all HTTP `200`; live CSV (`270B`) & XLSX (`5097B`) exports verified; Chrome responsive checks (`1440px` & `390px`) across `/university` (`Supervisors`, `Eligible Students`, `Supervisor Portal`) & `/student` (`Student Portal`) all returned `0px` horizontal overflow; temporary E2E rows removed afterwards. |
+| `backend/.venv/bin/pytest` | 36 tests against `internship_platform_test` | **36 Passed, 0 Failed** | `38.02s`; covers `AC-04`, `AC-05`, `AC-08`–`AC-10`, `FR-UNI-11`, `FR-UNI-13`, `FR-STU-08`, and `FR-UNI-14` bulk CSV/Excel validation & row errors. |
+| `docker compose exec -T backend pytest` | 36 tests inside Docker `backend` | **36 Passed, 0 Failed** | `37.88s`. |
+| `cd frontend && npm run typecheck && npm run build` | Node v20 strict `tsc` + Vite | **Passed** | Verified cleanly on final edits (`0` TS errors; `85 modules transformed`). |
+| Live Docker Compose & E2E checks | `postgres`, `backend`, `frontend` (`healthy`) | **Passed** | Live CSV (`270B`) & XLSX (`5097B`) supervisor exports, independent signup & login, CSV bulk template/upload (`2` created, `1` row-level error), and `0px` horizontal overflow checks (`1440px`/`390px`/`320px`) verified against live containers; temporary E2E rows cleaned afterwards. |
 
 ---
 
@@ -100,6 +102,8 @@ All checks ran **after the final Stage 05 code edits**:
 | `FR-UNI-06`–`FR-UNI-10`, `AC-05` | **Implemented & tested** | `StudentService.register_enrolled_student`, `UniversityStudentsPanel`, `test_ac05_student_enrollment_uniqueness_and_cross_university_isolation`. |
 | `FR-UNI-11`, `FR-UNI-13`, `FR-IAM-15` | **Implemented & tested** | `close_open_links_for_supervisor`, `test_supervisor_activation_deactivation_closes_student_links_and_blocks_cross_tenant` (Stage 12 notification hook placed cleanly). |
 | `FR-STU-01`, `FR-STU-05`, `FR-SUP-01`–`03`, `FR-SUP-07`, `FR-SUP-09`, `AC-08`–`10` | **Implemented & tested** | `student.py`, `StudentService`, `StudentPortalPage`, `test_ac08_ac09_ac10_student_profile_and_supervisor_link_switching`. |
+| `FR-STU-08` *(owner-approved)* | **Implemented & tested** | `POST /api/v1/student/register`, `RegisterInstitutionPage` (`Create Independent Account`), `test_independent_student_registration_login_profile_and_guards`. |
+| `FR-UNI-14` Student Bulk *(owner-approved)* | **Implemented & tested** | `POST /api/v1/university/students/bulk`, `GET /api/v1/university/students/bulk-template`, `BulkStudentUploadBox`, `test_fr_uni14_bulk_student_registration_csv_excel_and_row_errors`. |
 
 ---
 
