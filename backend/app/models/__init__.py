@@ -11,9 +11,13 @@ from app.models.enums import (
     UserStatus,
     VerificationDecision,
 )
+from app.models.institutional_membership import InstitutionalMembership
 from app.models.organization import Organization
 from app.models.organization_mentor import OrganizationMentor
+from app.models.student import Student
+from app.models.supervisor_link import SupervisorLink
 from app.models.university import University
+from app.models.university_supervisor import UniversitySupervisor
 from app.models.user import User
 from app.models.user_session import UserSession
 
@@ -24,9 +28,13 @@ __all__ = [
     "Department",
     "InstitutionStatus",
     "InstitutionType",
+    "InstitutionalMembership",
     "Organization",
     "OrganizationMentor",
+    "Student",
+    "SupervisorLink",
     "University",
+    "UniversitySupervisor",
     "User",
     "UserRole",
     "UserSession",
