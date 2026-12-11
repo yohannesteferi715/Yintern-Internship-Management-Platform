@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { ErrorState } from "../../../components/ui/StateDisplay";
 import { authApi } from "../api/authApi";
+import { AuthGlassLayout } from "../components/AuthGlassLayout";
+import { PasswordInput } from "../components/PasswordInput";
 
 interface ActivateAccountPageProps {
   mode: "activate" | "reset";
@@ -56,37 +57,36 @@ export function ActivateAccountPage({ mode }: ActivateAccountPageProps) {
   }
 
   return (
-    <section className="card auth-card" aria-labelledby="code-auth-heading">
-      <h2 id="code-auth-heading" style={{ marginTop: 0 }}>
-        {isReset ? "Reset Password with Code" : "Activate Account"}
-      </h2>
-      <p className="muted">
-        {isReset
-          ? "Enter your e-mail, the XXXX-XXXX reset code from your administrator, and choose a new password."
-          : "Enter your registered e-mail, the XXXX-XXXX activation code from your administrator, and choose a password."}
-      </p>
-
+    <AuthGlassLayout
+      title={isReset ? "Reset Password" : "Activate Account"}
+      subtitle={
+        isReset
+          ? "Enter your e-mail and the XXXX-XXXX reset code issued by your administrator."
+          : "Enter your registered e-mail, the XXXX-XXXX activation code from your administrator, and choose a password."
+      }
+    >
       {errorMessage && (
-        <div style={{ marginBottom: "0.9rem" }}>
-          <ErrorState message={errorMessage} />
+        <div className="auth-glass-alert auth-glass-alert--error" role="alert">
+          {errorMessage}
         </div>
       )}
 
       {successMessage && (
-        <div className="state-box state-box--success" style={{ marginBottom: "0.9rem" }} role="status">
+        <div className="auth-glass-alert auth-glass-alert--success" role="status">
           <p style={{ margin: 0 }}>{successMessage}</p>
-          <p style={{ margin: "0.5rem 0 0" }}>
-            <Link to="/login">Proceed to Sign In</Link>
+          <p style={{ margin: "0.45rem 0 0" }}>
+            <Link to="/login">Proceed to Sign in</Link>
           </p>
         </div>
       )}
 
-      <form className="form-grid" onSubmit={handleSubmit}>
-        <div className="field">
-          <label htmlFor="code-email">E-mail</label>
+      <form className="auth-glass-form" onSubmit={handleSubmit}>
+        <div className="auth-glass-field">
+          <label htmlFor="code-email">Email</label>
           <input
             id="code-email"
             type="email"
+            placeholder="name@institution.edu"
             autoComplete="email"
             required
             value={email}
@@ -94,7 +94,7 @@ export function ActivateAccountPage({ mode }: ActivateAccountPageProps) {
           />
         </div>
 
-        <div className="field">
+        <div className="auth-glass-field">
           <label htmlFor="code-value">
             {isReset ? "Reset Code (XXXX-XXXX)" : "Activation Code (XXXX-XXXX)"}
           </label>
@@ -108,33 +108,25 @@ export function ActivateAccountPage({ mode }: ActivateAccountPageProps) {
           />
         </div>
 
-        <div className="field">
-          <label htmlFor="code-new-password">New Password (minimum 8 characters)</label>
-          <input
-            id="code-new-password"
-            type="password"
-            autoComplete="new-password"
-            minLength={8}
-            required
-            value={newPassword}
-            onChange={(e) => setNewPassword(e.target.value)}
-          />
-        </div>
+        <PasswordInput
+          id="code-new-password"
+          label="New Password (minimum 8 characters)"
+          value={newPassword}
+          onChange={setNewPassword}
+          autoComplete="new-password"
+          minLength={8}
+        />
 
-        <div className="field">
-          <label htmlFor="code-confirm-password">Confirm New Password</label>
-          <input
-            id="code-confirm-password"
-            type="password"
-            autoComplete="new-password"
-            minLength={8}
-            required
-            value={confirmPassword}
-            onChange={(e) => setConfirmPassword(e.target.value)}
-          />
-        </div>
+        <PasswordInput
+          id="code-confirm-password"
+          label="Confirm New Password"
+          value={confirmPassword}
+          onChange={setConfirmPassword}
+          autoComplete="new-password"
+          minLength={8}
+        />
 
-        <button className="btn btn--primary" type="submit" disabled={submitting}>
+        <button className="auth-glass-submit" type="submit" disabled={submitting}>
           {submitting
             ? "Submitting..."
             : isReset
@@ -143,9 +135,15 @@ export function ActivateAccountPage({ mode }: ActivateAccountPageProps) {
         </button>
       </form>
 
-      <div style={{ marginTop: "1rem" }}>
-        <Link to="/login">Back to Sign In</Link>
+      <div className="auth-glass-footer">
+        <Link to="/login">Back to Sign in</Link>
+        {!isReset && (
+          <span>
+            Already active and forgot password?{" "}
+            <Link to="/reset-password">Use a reset code</Link>
+          </span>
+        )}
       </div>
-    </section>
+    </AuthGlassLayout>
   );
 }

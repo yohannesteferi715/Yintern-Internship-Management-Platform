@@ -1,4 +1,4 @@
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router-dom";
 import { AppShell } from "../components/layout/AppShell";
 import { EmptyState } from "../components/ui/StateDisplay";
 import { AdminPortalPage } from "../features/admin/pages/AdminPortalPage";
@@ -25,17 +25,25 @@ function RootRedirect() {
   return <Navigate to="/login" replace />;
 }
 
+function PortalShellLayout() {
+  return (
+    <AppShell>
+      <Outlet />
+    </AppShell>
+  );
+}
+
 export function AppRouter() {
   return (
     <BrowserRouter>
-      <AppShell>
-        <Routes>
-          <Route path="/" element={<RootRedirect />} />
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/activate" element={<ActivateAccountPage mode="activate" />} />
-          <Route path="/reset-password" element={<ActivateAccountPage mode="reset" />} />
-          <Route path="/status" element={<FoundationStatusPage />} />
+      <Routes>
+        <Route path="/" element={<RootRedirect />} />
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/activate" element={<ActivateAccountPage mode="activate" />} />
+        <Route path="/reset-password" element={<ActivateAccountPage mode="reset" />} />
 
+        <Route element={<PortalShellLayout />}>
+          <Route path="/status" element={<FoundationStatusPage />} />
           <Route
             path="/admin"
             element={
@@ -68,7 +76,6 @@ export function AppRouter() {
               </ProtectedRoute>
             }
           />
-
           <Route
             path="*"
             element={
@@ -78,8 +85,8 @@ export function AppRouter() {
               />
             }
           />
-        </Routes>
-      </AppShell>
+        </Route>
+      </Routes>
     </BrowserRouter>
   );
 }

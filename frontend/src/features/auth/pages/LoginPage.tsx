@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
-import { ErrorState } from "../../../components/ui/StateDisplay";
 import { getPortalPathForRole } from "../../../types/api";
+import { AuthGlassLayout } from "../components/AuthGlassLayout";
+import { PasswordInput } from "../components/PasswordInput";
 import { useAuth } from "../context/AuthContext";
 
 export function LoginPage() {
@@ -31,24 +32,20 @@ export function LoginPage() {
   }
 
   return (
-    <section className="card auth-card" aria-labelledby="login-heading">
-      <h2 id="login-heading" style={{ marginTop: 0 }}>
-        Sign In
-      </h2>
-      <p className="muted">Enter your registered e-mail address and password.</p>
-
+    <AuthGlassLayout title="Login">
       {errorMessage && (
-        <div style={{ marginBottom: "0.9rem" }}>
-          <ErrorState message={errorMessage} />
+        <div className="auth-glass-alert auth-glass-alert--error" role="alert">
+          {errorMessage}
         </div>
       )}
 
-      <form className="form-grid" onSubmit={handleSubmit}>
-        <div className="field">
-          <label htmlFor="login-email">E-mail</label>
+      <form className="auth-glass-form" onSubmit={handleSubmit}>
+        <div className="auth-glass-field">
+          <label htmlFor="login-email">Email</label>
           <input
             id="login-email"
             type="email"
+            placeholder="name@institution.edu"
             autoComplete="email"
             required
             value={email}
@@ -56,27 +53,31 @@ export function LoginPage() {
           />
         </div>
 
-        <div className="field">
-          <label htmlFor="login-password">Password</label>
-          <input
-            id="login-password"
-            type="password"
-            autoComplete="current-password"
-            required
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
+        <PasswordInput
+          id="login-password"
+          label="Password"
+          value={password}
+          onChange={setPassword}
+          autoComplete="current-password"
+        />
+
+        <div className="auth-inline-link-row">
+          <Link className="auth-glass-link" to="/reset-password">
+            Forgot Password?
+          </Link>
         </div>
 
-        <button className="btn btn--primary" type="submit" disabled={submitting}>
-          {submitting ? "Signing in..." : "Sign In"}
+        <button className="auth-glass-submit" type="submit" disabled={submitting}>
+          {submitting ? "Signing in..." : "Sign in"}
         </button>
       </form>
 
-      <div style={{ marginTop: "1rem", display: "flex", flexDirection: "column", gap: "0.4rem" }}>
-        <Link to="/activate">Activate account with an activation code</Link>
-        <Link to="/reset-password">Reset password with an administrator reset code</Link>
+      <div className="auth-glass-footer">
+        <span>
+          Registered by an administrator?{" "}
+          <Link to="/activate">Activate your account</Link>
+        </span>
       </div>
-    </section>
+    </AuthGlassLayout>
   );
 }
