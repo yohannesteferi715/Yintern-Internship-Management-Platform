@@ -50,11 +50,13 @@
   - `src/services/apiClient.ts`: Bearer token injection (`configureApiAuth`), JSON error parsing, automatic local session clearing on `401` / `ACCOUNT_INACTIVE`, and `post` helper.
   - `src/features/auth/api/authApi.ts` and `src/features/auth/context/AuthContext.tsx` (`sessionStorage` token, startup `/auth/me` hydration, `signIn`, `signOut`).
 - **Authentication & Portal Views**:
-  - `src/features/auth/pages/LoginPage.tsx`: Email/password login + automatic portal redirect.
-  - `src/features/auth/pages/ActivateAccountPage.tsx`: Unified activation (`/activate`) and code-based password reset (`/reset-password`) UI requiring email, `XXXX-XXXX` code, and confirmed new password.
+  - Brand Assets (`src/assets/`): `Campus Collaboration at Golden Hour.png` (auth background) and `Yintren Graduation Mark.png` (logo across auth cards and portal header).
+  - `src/features/auth/components/AuthGlassLayout.tsx` & `PasswordInput.tsx`: Glassmorphism auth stage modeled after the Figma reference (`backdrop-filter: blur`, translucent glass card, white rounded inputs, password show/hide toggle, deep-navy submit button).
+  - `src/features/auth/pages/LoginPage.tsx`: Email/password login + automatic portal redirect + `"Forgot Password?"` mapped to V0 `/reset-password` and `"Activate your account"` mapped to `/activate`.
+  - `src/features/auth/pages/ActivateAccountPage.tsx`: Unified activation (`/activate`) and code-based password reset (`/reset-password`) UI using the shared glassmorphism layout.
   - `src/features/admin/api/adminApi.ts` & `src/features/admin/pages/AdminPortalPage.tsx`: Super Admin administrator table (search/status filter), registration form, one-time Copy banner (`FR-IAM-10`), Regenerate Code, Issue Reset Code, Suspend/Deactivate/Reactivate with required reason prompt, plus read-only portal view for `PLATFORM_ADMIN` (`OI-02`).
   - `src/features/portals/pages/PortalShellPages.tsx`: Authenticated landing views for `/university`, `/organization`, and `/student` portals.
-  - `src/components/layout/AppShell.tsx`, `src/routes/ProtectedRoute.tsx`, `src/routes/AppRouter.tsx`.
+  - `src/components/layout/AppShell.tsx` (with Yintren logo badge), `src/routes/ProtectedRoute.tsx`, `src/routes/AppRouter.tsx` (full-bleed auth routes outside `AppShell`, authenticated/status routes inside `AppShell`).
 
 ---
 
@@ -71,6 +73,10 @@
     - `FR-IAM-16` & `FR-NOT-04` (email password reset & email adapter) are **`v1`** — intentionally **not** built in V0.
     - `FR-ADM-08` (platform settings UI) is **`v1`** — settings remain environment-driven in V0.
     - `FR-IAM-17` (long activation links) is **`v3`** — V0 uses `XXXX-XXXX` codes (`FR-IAM-06`).
+  - **Figma Login Reference Discrepancies & Adaptations**:
+    - **Removed OAuth / Social Login Buttons (Google, GitHub, Facebook) & `"or continue with"`**: Excluded because SRS Section 2.5 forbids external/paid auth services, `FR-IAM-01` specifies email/password only, and the backend exposes no OAuth endpoints.
+    - **Adapted `"Forgot Password?"`**: Wired to `/reset-password` (V0 admin-issued reset code flow per `FR-IAM-13`) instead of self-service email reset (`FR-IAM-16`, `v1`).
+    - **Adapted `"Don't have an account yet? Register for free"`**: Replaced with `"Registered by an administrator? Activate your account"` -> `/activate`, because student self-registration is `v2` (`FR-STU-08`) and public institution self-registration (`FR-INS-01`) belongs to Stage 04 (not yet implemented).
 
 ---
 
@@ -129,8 +135,8 @@ All checks ran **after the final Stage 03 code edits**:
 | `seed_super_admin` CLI | Host `.venv` & inside Docker `backend` | **Passed** | Created `superadmin@example.com` (`f58cc3b7-e56a-4748-af34-895382f160f6`) and confirmed idempotent repeat run. |
 | `backend/.venv/bin/pytest` (22 tests across `test_security.py`, `test_auth.py`, `test_admin_users.py`, `test_health.py`) | Host `.venv` -> `internship_platform_test` (`5433`) | **22 Passed, 0 Failed** | `8.92s`; covers Argon2id, code alphabet/HMAC, `AC-06`, `AC-07`, `AC-16`, `AC-17`, IP rate limits, login lockout, password reset session revocation, duplicate email, RBAC `401`/`403`. |
 | `docker compose exec -T backend pytest` | Inside Docker `backend` container -> `postgres:5432/internship_platform_test` | **22 Passed, 0 Failed** | `8.77s`. |
-| `cd frontend && npm run typecheck && npm run build` | Host Node v20 | **Passed** | `0` TS errors; `56 modules transformed` in `3.10s`. |
-| Live Docker Compose stack & HTTP proxy smoke test | `postgres`, `backend`, `frontend` (`healthy`) | **Passed** | `POST /api/v1/auth/login` (`200`), `GET /auth/me` (`200`), `GET /admin/overview` (`200`), `GET /admin/users` (`200`), `POST /auth/logout` (`200`), post-logout `GET /auth/me` (`401`) through `http://localhost:5173/api/v1`. |
+| `cd frontend && npm run typecheck && npm run build` | Host Node v20 | **Passed** | `0` TS errors; `60 modules transformed` in `3.14s` (including bundled logo & background assets). |
+| Live Docker Compose stack & HTTP proxy smoke test | `postgres`, `backend`, `frontend` (`healthy`) | **Passed** | `/login` (`200`), `/activate` (`200`), `/reset-password` (`200`), `/api/v1/health` via proxy (`200`), `POST /api/v1/auth/login` (`200`), `GET /auth/me` (`200`), `GET /admin/overview` (`200`), `GET /admin/users` (`200`), `POST /auth/logout` (`200`), post-logout `GET /auth/me` (`401`). |
 
 - **Unexecuted Tests**: Browser-driven Playwright/DOM E2E tests (deferred to Stage 14 / interactive E2E regression; REST + Vite proxy integration and TypeScript compilation verified).
 - **Known Bugs**: None observed.
@@ -147,7 +153,8 @@ All checks ran **after the final Stage 03 code edits**:
   - `98d8eea` — `feat(iam): add auth/admin schemas, services, Super Admin CLI seed, and API routes`
   - `376eade` — `test(iam): add Stage 03 unit, integration, RBAC, rate-limit, and acceptance tests`
   - `9d984b8` — `feat(frontend): add authentication UI, session/route manager, and Super Admin portal`
-  - *(Plus documentation commit updating `README.md` and adding this report.)*
+  - `34e070a` — `docs(stage-03): update README and add Stage 03 implementation report`
+  - *(Plus commits adding brand assets, Figma glassmorphism auth styling, and this updated report.)*
 - **Merge Status**: **Not merged** into `develop` or `main` (awaiting explicit approval).
 
 ---
