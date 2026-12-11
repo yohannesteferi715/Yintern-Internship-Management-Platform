@@ -144,6 +144,10 @@ From `docs/Internship_Platform_Detailed_Component_Architecture.pdf` (Diagrams 1â
 - **V0 Cross-Cutting NFRs (`NFR-PERF-01`, `NFR-SEC-01..03`, `NFR-PRV-01`, `NFR-REL-01`, `NFR-USA-01`, `NFR-MNT-01`, `NFR-PRT-01`, `NFR-REC-01`)**: Responsive UI (`>= 360px`), cold-start loading state, `created_at`/`updated_at`/actor tracking on records, automated permission/business tests, DB backup/export & restore test, Render/local portability.
 
 ### 4.2 Explicitly Excluded from V0 (Deferred to `v1` / `v2` / `v3` or Out-of-Scope)
+
+> **Standing Project Scope Rule (Confirmed by Project Owner):**  
+> Even if `Internship_Platform_Implementation_Roadmap (1).pdf` or `Internship_Platform_Detailed_Component_Architecture.pdf` mentions a feature or component, every item **must be cross-checked against `Internship_Platform_SRS.pdf` (v1.2)**. If a requirement is **not tagged `v0`** (i.e., tagged `v1`, `v2`, `v3`, or out-of-scope), **report it explicitly and leave it unimplemented**.
+
 - **Deferred to `v1`**: Immutable Audit Log (`FR-AUD-01..04`, `Audit Logs` table), Administrator activity log & full `Account Status History` (`FR-ADM-07`, `AC-19`), Email delivery & email notifications (`FR-NOT-04`), Password reset by email (`FR-IAM-16`), Super Admin platform settings UI (`FR-ADM-08`), WCAG 2.1 AA formal compliance (`NFR-USA-02`).
 - **Deferred to `v2`**: Independent individual self-registration & email verification (`FR-STU-08`), student choice of `INDEPENDENT` participation type (`FR-STU-09`, `FR-PLC-06`), file/CV/certificate/photo uploads & object storage (`FR-STU-07`, `NFR-FIL-01`, `Documents` table), bulk student/supervisor CSV/Excel registration (`FR-UNI-14`), read-event audit logging (`FR-AUD-05`).
 - **Deferred to `v3`**: Operational reports & CSV report exports (`FR-RPT-01`, `FR-RPT-02`), internship end-date extensions (`FR-PLC-07`), link-based activation tokens (`FR-IAM-17`).
