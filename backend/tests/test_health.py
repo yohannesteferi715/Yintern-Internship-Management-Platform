@@ -77,5 +77,6 @@ def test_production_accepts_strong_secrets() -> None:
         app_env="production",
         database_url="postgresql+psycopg://user:strong_prod_pass_123@db:5432/prod_db",
         activation_code_hmac_secret="a" * 32,
+        session_token_hmac_secret="b" * 32,
     )
     assert cfg.app_env == "production"
