@@ -14,14 +14,32 @@ export class ApiClientError extends Error {
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? "/api/v1").replace(/\/+$/, "");
 
+let tokenProvider: (() => string | null) | null = null;
+let sessionInvalidHandler: (() => void) | null = null;
+
+export function configureApiAuth(
+  getToken: () => string | null,
+  onSessionInvalid: () => void
+): void {
+  tokenProvider = getToken;
+  sessionInvalidHandler = onSessionInvalid;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  const token = tokenProvider ? tokenProvider() : null;
+
+  const headers = new Headers(init?.headers);
+  if (!headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+  if (token && !headers.has("Authorization")) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+
   const response = await fetch(`${API_BASE_URL}${normalizedPath}`, {
     ...init,
-    headers: {
-      "Content-Type": "application/json",
-      ...init?.headers,
-    },
+    headers,
   });
 
   if (!response.ok) {
@@ -36,6 +54,15 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     } catch {
       // Preserve fallback HTTP error message when response body is not JSON.
     }
+
+    if (
+      sessionInvalidHandler &&
+      token &&
+      (response.status === 401 || code === "ACCOUNT_INACTIVE")
+    ) {
+      sessionInvalidHandler();
+    }
+
     throw new ApiClientError(message, response.status, code);
   }
 
@@ -45,4 +72,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export const apiClient = {
   get: <T>(path: string, init?: RequestInit) =>
     request<T>(path, { ...init, method: "GET" }),
+  post: <T>(path: string, body?: unknown, init?: RequestInit) =>
+    request<T>(path, {
+      ...init,
+      method: "POST",
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    }),
 };

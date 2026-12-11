@@ -59,7 +59,13 @@ Modular monolith web platform for managing institutional internships across Univ
    ```bash
    docker compose up -d --build
    ```
-3. Verify services:
+3. Run migrations and seed the initial Super Admin (`FR-ADM-01`):
+   ```bash
+   docker compose exec -T backend alembic upgrade head
+   docker compose exec -T backend python -m app.cli.seed_super_admin
+   ```
+   *(To recover a forgotten Super Admin password per `OI-16`, update `SEED_SUPER_ADMIN_PASSWORD` in `.env` and pass `--reset-password`.)*
+4. Verify services:
    - Frontend: `http://localhost:5173`
    - Backend Health: `http://localhost:8000/api/v1/health`
    - Swagger UI: `http://localhost:8000/docs`
