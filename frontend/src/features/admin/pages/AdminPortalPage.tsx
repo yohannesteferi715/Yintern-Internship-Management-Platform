@@ -18,12 +18,16 @@ import { AdminAccountsSection } from "../components/AdminAccountsSection";
 import { AdminDashboardView, type AdminSectionKey } from "../components/AdminDashboardView";
 import { AdminFutureModulePanel, type FutureV0ModuleSpec } from "../components/AdminFutureModulePanel";
 import {
+  ActivityIcon,
   BellIcon,
   BriefcaseIcon,
   BuildingIcon,
   ClipboardCheckIcon,
   DashboardIcon,
   FileTextIcon,
+  LogOutIcon,
+  PanelLeftCloseIcon,
+  PanelLeftOpenIcon,
   ShieldCheckIcon,
   UsersIcon,
 } from "../components/AdminIcons";
@@ -114,6 +118,16 @@ function getErrorMessage(error: unknown, fallback: string): string {
   return fallback;
 }
 
+const SIDEBAR_COLLAPSED_STORAGE_KEY = "yintern_admin_sidebar_collapsed";
+
+function readInitialSidebarCollapsed(): boolean {
+  try {
+    return window.localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Super Admin & Platform Admin governance portal.
  * Implements the 2-column sidebar SaaS dashboard shell in the platform faded-blue palette,
@@ -125,6 +139,7 @@ export function AdminPortalPage() {
 
   const [activeSection, setActiveSection] = useState<AdminSectionKey>("dashboard");
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(readInitialSidebarCollapsed);
 
   const [overview, setOverview] = useState<AdminOverviewResponse | null>(null);
   const [overviewLoading, setOverviewLoading] = useState(true);
@@ -273,6 +288,31 @@ export function AdminPortalPage() {
     setRefreshTick((current) => current + 1);
   }
 
+  useEffect(() => {
+    if (!sidebarOpen) {
+      return;
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setSidebarOpen(false);
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [sidebarOpen]);
+
+  function toggleSidebarCollapsed() {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(SIDEBAR_COLLAPSED_STORAGE_KEY, String(next));
+      } catch {
+        // Ignore storage write errors in restricted browser environments.
+      }
+      return next;
+    });
+  }
+
   function handleSelectSection(section: AdminSectionKey) {
     setActiveSection(section);
     setSidebarOpen(false);
@@ -328,17 +368,45 @@ export function AdminPortalPage() {
         />
       )}
 
-      <aside className={`admin-sidebar ${sidebarOpen ? "admin-sidebar--open" : ""}`} aria-label="Super Admin navigation">
+      <aside
+        className={`admin-sidebar ${sidebarOpen ? "admin-sidebar--open" : ""} ${sidebarCollapsed ? "admin-sidebar--collapsed" : ""}`}
+        aria-label="Super Admin navigation"
+      >
         <div className="admin-sidebar__brand">
-          <button
-            type="button"
-            className="admin-sidebar__logo-btn"
-            onClick={() => handleSelectSection("dashboard")}
-          >
-            <div className="app-header__logo-badge">
-              <img src={logoMark} alt={`${PLATFORM_NAME} logo`} className="app-header__logo-img" />
-            </div>
-          </button>
+          <div className="admin-sidebar__brand-row">
+            <button
+              type="button"
+              className="admin-sidebar__logo-btn"
+              onClick={() => handleSelectSection("dashboard")}
+              title={`${PLATFORM_NAME} — Go to Dashboard`}
+            >
+              <span className="admin-sidebar__monogram" aria-hidden={!sidebarCollapsed}>
+                YP
+              </span>
+              <div className="app-header__logo-badge admin-sidebar__logo-full">
+                <img src={logoMark} alt={`${PLATFORM_NAME} logo`} className="app-header__logo-img" />
+              </div>
+            </button>
+            <button
+              type="button"
+              className="admin-sidebar__collapse-btn"
+              onClick={toggleSidebarCollapsed}
+              aria-expanded={!sidebarCollapsed}
+              aria-label={sidebarCollapsed ? "Expand navigation drawer" : "Collapse navigation drawer"}
+              title={sidebarCollapsed ? "Expand drawer" : "Collapse drawer"}
+            >
+              {sidebarCollapsed ? <PanelLeftOpenIcon /> : <PanelLeftCloseIcon />}
+            </button>
+            <button
+              type="button"
+              className="admin-sidebar__mobile-close"
+              onClick={() => setSidebarOpen(false)}
+              aria-label="Close navigation drawer"
+              title="Close menu"
+            >
+              <PanelLeftCloseIcon />
+            </button>
+          </div>
           <span className="app-header__motto admin-sidebar__motto">{PLATFORM_MOTTO}</span>
         </div>
 
@@ -348,9 +416,10 @@ export function AdminPortalPage() {
             type="button"
             className={`admin-nav-item ${activeSection === "dashboard" ? "admin-nav-item--active" : ""}`}
             onClick={() => handleSelectSection("dashboard")}
+            title="Dashboard"
           >
             <DashboardIcon className="admin-nav-item__icon" />
-            <span>Dashboard</span>
+            <span className="admin-nav-item__label">Dashboard</span>
           </button>
 
           {canManageAdministrators && (
@@ -359,9 +428,14 @@ export function AdminPortalPage() {
                 type="button"
                 className={`admin-nav-item ${activeSection === "verification" ? "admin-nav-item--active" : ""}`}
                 onClick={() => handleSelectSection("verification")}
+                title={
+                  pendingInstitutionsCount > 0
+                    ? `Verification Queue (${pendingInstitutionsCount} pending)`
+                    : "Verification Queue"
+                }
               >
                 <BuildingIcon className="admin-nav-item__icon" />
-                <span>Verification Queue</span>
+                <span className="admin-nav-item__label">Verification Queue</span>
                 {pendingInstitutionsCount > 0 && (
                   <span className="admin-nav-badge">{pendingInstitutionsCount}</span>
                 )}
@@ -371,9 +445,10 @@ export function AdminPortalPage() {
                 type="button"
                 className={`admin-nav-item ${activeSection === "administrators" ? "admin-nav-item--active" : ""}`}
                 onClick={() => handleSelectSection("administrators")}
+                title="Administrators"
               >
                 <UsersIcon className="admin-nav-item__icon" />
-                <span>Administrators</span>
+                <span className="admin-nav-item__label">Administrators</span>
               </button>
             </>
           )}
@@ -385,51 +460,59 @@ export function AdminPortalPage() {
             type="button"
             className={`admin-nav-item ${activeSection === "opportunities" ? "admin-nav-item--active" : ""}`}
             onClick={() => handleSelectSection("opportunities")}
+            title="Opportunities (Stage 06)"
           >
             <BriefcaseIcon className="admin-nav-item__icon" />
-            <span>Opportunities</span>
+            <span className="admin-nav-item__label">Opportunities</span>
             <span className="admin-nav-stage-pill">S06</span>
           </button>
           <button
             type="button"
             className={`admin-nav-item ${activeSection === "applications" ? "admin-nav-item--active" : ""}`}
             onClick={() => handleSelectSection("applications")}
+            title="Applications (Stages 07–08)"
           >
             <FileTextIcon className="admin-nav-item__icon" />
-            <span>Applications</span>
+            <span className="admin-nav-item__label">Applications</span>
             <span className="admin-nav-stage-pill">S07</span>
           </button>
           <button
             type="button"
             className={`admin-nav-item ${activeSection === "placements" ? "admin-nav-item--active" : ""}`}
             onClick={() => handleSelectSection("placements")}
+            title="Placements (Stage 09)"
           >
             <ClipboardCheckIcon className="admin-nav-item__icon" />
-            <span>Placements</span>
+            <span className="admin-nav-item__label">Placements</span>
             <span className="admin-nav-stage-pill">S09</span>
           </button>
           <button
             type="button"
             className={`admin-nav-item ${activeSection === "assessments" ? "admin-nav-item--active" : ""}`}
             onClick={() => handleSelectSection("assessments")}
+            title="Assessments (Stage 10)"
           >
             <ShieldCheckIcon className="admin-nav-item__icon" />
-            <span>Assessments</span>
+            <span className="admin-nav-item__label">Assessments</span>
             <span className="admin-nav-stage-pill">S10</span>
           </button>
           <button
             type="button"
             className={`admin-nav-item ${activeSection === "notifications" ? "admin-nav-item--active" : ""}`}
             onClick={() => handleSelectSection("notifications")}
+            title="Notifications (Stage 12)"
           >
             <BellIcon className="admin-nav-item__icon" />
-            <span>Notifications</span>
+            <span className="admin-nav-item__label">Notifications</span>
             <span className="admin-nav-stage-pill">S12</span>
           </button>
         </nav>
 
         <div className="admin-sidebar__footer">
-          <div className="admin-user-chip">
+          <div
+            className="admin-user-chip"
+            title={`${user?.full_name ?? "Administrator"} (${user?.email ?? ""})`}
+          >
             <div className="admin-user-chip__avatar" aria-hidden="true">
               {getInitials(user?.full_name)}
             </div>
@@ -442,11 +525,18 @@ export function AdminPortalPage() {
             </div>
           </div>
           <div className="admin-sidebar__footer-actions">
-            <Link to="/status" className="btn btn--secondary btn--sm">
-              Status
+            <Link to="/status" className="btn btn--secondary btn--sm" title="System Status">
+              <ActivityIcon />
+              <span className="admin-footer-action-label">Status</span>
             </Link>
-            <button type="button" className="btn btn--secondary btn--sm" onClick={handleSignOut}>
-              Sign Out
+            <button
+              type="button"
+              className="btn btn--secondary btn--sm"
+              onClick={handleSignOut}
+              title="Sign Out"
+            >
+              <LogOutIcon />
+              <span className="admin-footer-action-label">Sign Out</span>
             </button>
           </div>
         </div>
@@ -454,9 +544,21 @@ export function AdminPortalPage() {
 
       <main className="admin-workspace">
         <div className="admin-topbar">
-          <div>
-            <span className="admin-topbar__eyebrow">{PLATFORM_NAME} · Administration</span>
-            <strong className="admin-topbar__section-name">{sectionLabels[activeSection]}</strong>
+          <div className="admin-topbar__left">
+            <button
+              type="button"
+              className="btn btn--secondary btn--sm admin-topbar__drawer-toggle"
+              onClick={toggleSidebarCollapsed}
+              aria-expanded={!sidebarCollapsed}
+              aria-label={sidebarCollapsed ? "Expand navigation drawer" : "Collapse navigation drawer"}
+              title={sidebarCollapsed ? "Expand drawer" : "Collapse drawer"}
+            >
+              {sidebarCollapsed ? <PanelLeftOpenIcon /> : <PanelLeftCloseIcon />}
+            </button>
+            <div>
+              <span className="admin-topbar__eyebrow">{PLATFORM_NAME} · Administration</span>
+              <strong className="admin-topbar__section-name">{sectionLabels[activeSection]}</strong>
+            </div>
           </div>
           <div className="actions-cell">
             {user && (

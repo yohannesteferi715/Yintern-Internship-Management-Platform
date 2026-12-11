@@ -879,11 +879,13 @@ body {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 1.25rem 1rem;
+  padding: 1.15rem 0.95rem;
   position: sticky;
   top: 0;
   height: 100vh;
   overflow-y: auto;
+  overflow-x: hidden;
+  transition: width 0.22s ease, padding 0.22s ease;
   z-index: 30;
 }
 
@@ -897,11 +899,60 @@ body {
   border-bottom: 1px solid rgba(12, 62, 138, 0.1);
 }
 
+.admin-sidebar__brand-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+}
+
 .admin-sidebar__logo-btn {
   border: none;
   background: transparent;
   padding: 0;
   cursor: pointer;
+}
+
+.admin-sidebar__monogram {
+  width: 40px;
+  height: 40px;
+  border-radius: 0.78rem;
+  background: linear-gradient(135deg, var(--blue-deep) 0%, var(--blue-primary) 100%);
+  color: #ffffff;
+  font-size: 0.92rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  display: none;
+  align-items: center;
+  justify-content: center;
+}
+
+.admin-sidebar__collapse-btn,
+.admin-sidebar__mobile-close {
+  width: 32px;
+  height: 32px;
+  border-radius: 0.62rem;
+  border: 1px solid var(--blue-faded-border);
+  background: #f8faff;
+  color: var(--blue-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.admin-sidebar__mobile-close {
+  display: none;
+}
+
+.admin-sidebar__collapse-btn:hover,
+.admin-sidebar__mobile-close:hover {
+  background: var(--blue-faded-soft);
+  border-color: var(--blue-primary);
+  color: var(--blue-deep);
 }
 
 .admin-sidebar__motto {
@@ -1063,8 +1114,77 @@ body {
 }
 
 .admin-sidebar__footer-actions .btn {
-  text-align: center;
+  display: inline-flex;
+  align-items: center;
   justify-content: center;
+  gap: 0.38rem;
+  text-align: center;
+}
+
+.admin-sidebar--collapsed {
+  width: 78px;
+  padding: 1rem 0.65rem;
+}
+
+.admin-sidebar--collapsed .admin-sidebar__brand-row {
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.admin-sidebar--collapsed .admin-sidebar__monogram {
+  display: inline-flex;
+}
+
+.admin-sidebar--collapsed .admin-sidebar__logo-full,
+.admin-sidebar--collapsed .admin-sidebar__motto,
+.admin-sidebar--collapsed .admin-sidebar__section-label,
+.admin-sidebar--collapsed .admin-nav-item__label,
+.admin-sidebar--collapsed .admin-nav-stage-pill,
+.admin-sidebar--collapsed .admin-user-chip__meta,
+.admin-sidebar--collapsed .admin-footer-action-label {
+  display: none;
+}
+
+.admin-sidebar--collapsed .admin-nav-item {
+  position: relative;
+  justify-content: center;
+  padding: 0.68rem;
+}
+
+.admin-sidebar--collapsed .admin-nav-badge {
+  position: absolute;
+  top: 3px;
+  right: 4px;
+  margin-left: 0;
+  padding: 0.04rem 0.34rem;
+  font-size: 0.64rem;
+  line-height: 1.25;
+}
+
+.admin-sidebar--collapsed .admin-user-chip {
+  justify-content: center;
+}
+
+.admin-sidebar--collapsed .admin-sidebar__footer-actions {
+  grid-template-columns: 1fr;
+}
+
+.admin-sidebar--collapsed .admin-sidebar__footer-actions .btn {
+  padding: 0.48rem;
+}
+
+.admin-topbar__left {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.admin-topbar__drawer-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.42rem 0.52rem;
 }
 
 .admin-workspace {
@@ -1655,6 +1775,8 @@ body {
     top: 0;
     left: 0;
     bottom: 0;
+    width: 268px;
+    padding: 1.15rem 0.95rem;
     transform: translateX(-100%);
     transition: transform 0.22s ease;
     z-index: 50;
@@ -1662,6 +1784,66 @@ body {
 
   .admin-sidebar--open {
     transform: translateX(0);
+  }
+
+  .admin-sidebar__collapse-btn,
+  .admin-topbar__drawer-toggle {
+    display: none;
+  }
+
+  .admin-sidebar__mobile-close {
+    display: inline-flex;
+  }
+
+  .admin-sidebar--collapsed .admin-sidebar__brand-row {
+    flex-direction: row;
+    justify-content: space-between;
+  }
+
+  .admin-sidebar--collapsed .admin-sidebar__monogram {
+    display: none;
+  }
+
+  .admin-sidebar--collapsed .admin-sidebar__logo-full {
+    display: inline-flex;
+  }
+
+  .admin-sidebar--collapsed .admin-sidebar__motto {
+    display: inline-block;
+  }
+
+  .admin-sidebar--collapsed .admin-sidebar__section-label {
+    display: block;
+  }
+
+  .admin-sidebar--collapsed .admin-nav-item__label,
+  .admin-sidebar--collapsed .admin-nav-stage-pill,
+  .admin-sidebar--collapsed .admin-footer-action-label {
+    display: inline;
+  }
+
+  .admin-sidebar--collapsed .admin-user-chip__meta {
+    display: flex;
+  }
+
+  .admin-sidebar--collapsed .admin-nav-item {
+    justify-content: flex-start;
+    padding: 0.62rem 0.8rem;
+  }
+
+  .admin-sidebar--collapsed .admin-nav-badge {
+    position: static;
+    margin-left: auto;
+    padding: 0.1rem 0.5rem;
+    font-size: 0.72rem;
+  }
+
+  .admin-sidebar--collapsed .admin-user-chip {
+    justify-content: flex-start;
+  }
+
+  .admin-sidebar--collapsed .admin-sidebar__footer-actions {
+    grid-template-columns: 1fr 1fr;
   }
 
   .admin-workspace {
