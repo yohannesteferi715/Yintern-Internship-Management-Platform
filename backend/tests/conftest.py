@@ -42,7 +42,11 @@ def reset_test_state() -> Generator[None, None, None]:
     """Reset in-memory rate limits and clean test database tables between tests."""
     rate_limiter.reset()
     with test_engine.begin() as conn:
-        conn.execute(text("TRUNCATE TABLE user_sessions, activation_codes, users CASCADE"))
+        conn.execute(
+            text(
+                "TRUNCATE TABLE organization_mentors, departments, user_sessions, activation_codes, users, universities, organizations CASCADE"
+            )
+        )
     yield
     rate_limiter.reset()
 
