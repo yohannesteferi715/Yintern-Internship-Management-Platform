@@ -23,9 +23,12 @@ SessionLocal = sessionmaker(
 
 
 def get_db() -> Generator[Session, None, None]:
-    """Yield a scoped SQLAlchemy session per request."""
+    """Yield a scoped SQLAlchemy session per request with rollback safety."""
     db = SessionLocal()
     try:
         yield db
+    except Exception:
+        db.rollback()
+        raise
     finally:
         db.close()

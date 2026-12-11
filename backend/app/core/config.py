@@ -2,8 +2,8 @@
 
 from functools import lru_cache
 import json
-from typing import Annotated
-from pydantic import field_validator
+from typing import Annotated, Literal
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
@@ -11,12 +11,15 @@ class Settings(BaseSettings):
     """Application settings loaded from environment variables."""
 
     app_name: str = "Internship Management Platform API"
-    app_env: str = "development"
+    app_env: Literal["development", "staging", "production", "test"] = "development"
     app_debug: bool = False
     api_v1_prefix: str = "/api/v1"
     cors_origins: Annotated[list[str], NoDecode] = ["http://localhost:5173"]
     database_url: str = (
         "postgresql+psycopg://internship:internship_dev_password@localhost:5433/internship_platform"
+    )
+    test_database_url: str = (
+        "postgresql+psycopg://internship:internship_dev_password@localhost:5433/internship_platform_test"
     )
     activation_code_hmac_secret: str = "dev-only-replace-with-secure-random-hmac-secret"
 
@@ -37,6 +40,23 @@ class Settings(BaseSettings):
                 return [str(origin).strip() for origin in parsed if str(origin).strip()]
             return [origin.strip() for origin in stripped.split(",") if origin.strip()]
         return value
+
+    @model_validator(mode="after")
+    def validate_non_dev_secrets(self) -> "Settings":
+        """Reject placeholder development secrets in staging or production (NFR-SEC-03)."""
+        if self.app_env in {"staging", "production"}:
+            if (
+                self.activation_code_hmac_secret.startswith("dev-only-")
+                or len(self.activation_code_hmac_secret) < 32
+            ):
+                raise ValueError(
+                    "ACTIVATION_CODE_HMAC_SECRET must be at least 32 chars and non-default in staging/production"
+                )
+            if "internship_dev_password" in self.database_url:
+                raise ValueError(
+                    "DATABASE_URL must not use the default development password in staging/production"
+                )
+        return self
 
 
 @lru_cache

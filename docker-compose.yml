@@ -12,6 +12,7 @@ services:
       - "${POSTGRES_HOST_PORT:-5433}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      - ./docker/postgres:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test:
         [
@@ -37,6 +38,7 @@ services:
       API_V1_PREFIX: ${API_V1_PREFIX:-/api/v1}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-internship}:${POSTGRES_PASSWORD:-internship_dev_password}@postgres:5432/${POSTGRES_DB:-internship_platform}
+      TEST_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-internship}:${POSTGRES_PASSWORD:-internship_dev_password}@postgres:5432/internship_platform_test
       ACTIVATION_CODE_HMAC_SECRET: ${ACTIVATION_CODE_HMAC_SECRET:-dev-only-replace-with-secure-random-hmac-secret}
     ports:
       - "${BACKEND_HOST_PORT:-8000}:8000"

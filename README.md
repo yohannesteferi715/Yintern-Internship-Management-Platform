@@ -66,11 +66,16 @@ Modular monolith web platform for managing institutional internships across Univ
 
 ## Local Verification Commands
 
-- **Backend tests & Alembic** (using `backend/.venv`):
+- **Backend tests & Alembic** (using `backend/.venv`, running tests against isolated `internship_platform_test` DB):
   ```bash
   cd backend
   .venv/bin/alembic current
   .venv/bin/pytest
+  ```
+- **Or inside the Docker backend container**:
+  ```bash
+  docker compose exec -T backend alembic current
+  docker compose exec -T backend pytest
   ```
 - **Frontend strict TypeScript check & build**:
   ```bash
