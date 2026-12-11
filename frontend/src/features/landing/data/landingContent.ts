@@ -61,10 +61,10 @@ export const PLATFORM_MODULES: PlatformModuleCard[] = [
     ctaLabel: "Sign In to University Portal",
     ctaPath: "/login",
     description:
-      "Built for university administrators and academic supervisors guiding student internship cohorts from day one.",
+      "Built for university administrators and academic supervisors guiding student internship cohorts from verification through placement.",
     capabilities: [
-      "Supports university coordinators and supervisors",
-      "Dedicated space aligned with host employers",
+      "Self-register campus & track verification status",
+      "Organize and manage academic departments",
       "Clear institutional visibility across teams",
     ],
   },
@@ -82,8 +82,8 @@ export const PLATFORM_MODULES: PlatformModuleCard[] = [
     description:
       "A shared workspace for partner employers and workplace mentors hosting interns alongside university supervisors.",
     capabilities: [
-      "Designed for company leads and workplace mentors",
-      "Invitation-verified partner onboarding",
+      "Register company profile & verify organization",
+      "Add workplace mentors with onboarding codes",
       "Unified access across host organization teams",
     ],
   },

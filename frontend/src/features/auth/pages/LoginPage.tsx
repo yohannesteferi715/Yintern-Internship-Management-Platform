@@ -77,6 +77,10 @@ export function LoginPage() {
           Registered by an administrator?{" "}
           <Link to="/activate">Activate your account</Link>
         </span>
+        <span>
+          Onboarding a university or employer?{" "}
+          <Link to="/register">Register your institution</Link>
+        </span>
       </div>
     </AuthGlassLayout>
   );

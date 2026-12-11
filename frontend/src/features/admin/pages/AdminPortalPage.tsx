@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { CodeCopyBanner, type OneTimeCodeNotice } from "../../../components/ui/CodeCopyBanner";
 import {
   EmptyState,
   ErrorState,
@@ -11,20 +12,17 @@ import type {
   UserPublic,
   UserStatus,
 } from "../../../types/api";
+import { formatRoleLabel, formatUserStatusLabel } from "../../../types/api";
 import { useAuth } from "../../auth/context/AuthContext";
 import { adminApi } from "../api/adminApi";
-
-interface OneTimeCodeNotice {
-  email: string;
-  purpose: "ACTIVATION" | "RESET";
-  code: string;
-  expiresAt: string;
-}
+import { InstitutionVerificationQueue } from "../components/InstitutionVerificationQueue";
 
 interface PendingStatusChange {
   user: UserPublic;
   action: AdminStatusAction;
 }
+
+type AdminPortalTab = "verification" | "administrators";
 
 function getStatusVariant(status: UserStatus): "success" | "warning" | "error" {
   switch (status) {
@@ -56,8 +54,8 @@ export function AdminPortalPage() {
   const [role, setRole] = useState<"PLATFORM_ADMIN" | "SUPER_ADMIN">("PLATFORM_ADMIN");
   const [creating, setCreating] = useState(false);
 
+  const [activeTab, setActiveTab] = useState<AdminPortalTab>("verification");
   const [issuedCode, setIssuedCode] = useState<OneTimeCodeNotice | null>(null);
-  const [copied, setCopied] = useState(false);
 
   const [pendingStatus, setPendingStatus] = useState<PendingStatusChange | null>(null);
   const [statusReason, setStatusReason] = useState("");
@@ -114,7 +112,6 @@ export function AdminPortalPage() {
         code: created.activation_code,
         expiresAt: created.expires_at,
       });
-      setCopied(false);
       setFullName("");
       setEmail("");
       setRole("PLATFORM_ADMIN");
@@ -123,15 +120,6 @@ export function AdminPortalPage() {
       setErrorMessage(err instanceof Error ? err.message : "Failed to register administrator.");
     } finally {
       setCreating(false);
-    }
-  }
-
-  async function handleCopyCode(code: string) {
-    try {
-      await navigator.clipboard.writeText(code);
-      setCopied(true);
-    } catch {
-      setCopied(false);
     }
   }
 
@@ -145,7 +133,6 @@ export function AdminPortalPage() {
         code: res.code,
         expiresAt: res.expires_at,
       });
-      setCopied(false);
     } catch (err: unknown) {
       setErrorMessage(err instanceof Error ? err.message : "Failed to regenerate code.");
     }
@@ -161,7 +148,6 @@ export function AdminPortalPage() {
         code: res.code,
         expiresAt: res.expires_at,
       });
-      setCopied(false);
     } catch (err: unknown) {
       setErrorMessage(err instanceof Error ? err.message : "Failed to issue reset code.");
     }
@@ -208,39 +194,36 @@ export function AdminPortalPage() {
 
       {errorMessage && <ErrorState message={errorMessage} onRetry={() => void loadData()} />}
 
-      {issuedCode && (
-        <section className="code-banner" role="status" aria-live="polite">
-          <strong>
-            One-Time {issuedCode.purpose === "ACTIVATION" ? "Activation" : "Password Reset"} Code
-            for {issuedCode.email}
-          </strong>
-          <div className="form-row" style={{ alignItems: "center" }}>
-            <span className="code-banner__value">{issuedCode.code}</span>
-            <button
-              type="button"
-              className="btn btn--secondary btn--sm"
-              onClick={() => void handleCopyCode(issuedCode.code)}
-            >
-              {copied ? "Copied!" : "Copy Code"}
-            </button>
-            <button
-              type="button"
-              className="btn btn--secondary btn--sm"
-              onClick={() => setIssuedCode(null)}
-            >
-              Dismiss
-            </button>
-          </div>
-          <span className="muted">
-            Shown once (FR-IAM-10). Hand this code to the user manually. Expires:{" "}
-            {new Date(issuedCode.expiresAt).toLocaleString()}
-          </span>
-        </section>
-      )}
+      {issuedCode && <CodeCopyBanner notice={issuedCode} onDismiss={() => setIssuedCode(null)} />}
 
       {isSuperAdmin && (
         <>
-          <section className="card" aria-labelledby="register-admin-heading">
+          <div className="portal-tabs" role="tablist" aria-label="Super Admin views">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "verification"}
+              className={`portal-tab ${activeTab === "verification" ? "is-active" : ""}`}
+              onClick={() => setActiveTab("verification")}
+            >
+              Institution Verification Queue
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "administrators"}
+              className={`portal-tab ${activeTab === "administrators" ? "is-active" : ""}`}
+              onClick={() => setActiveTab("administrators")}
+            >
+              Administrator Accounts ({total})
+            </button>
+          </div>
+
+          {activeTab === "verification" ? (
+            <InstitutionVerificationQueue />
+          ) : (
+            <>
+              <section className="card" aria-labelledby="register-admin-heading">
             <h3 id="register-admin-heading" style={{ marginTop: 0 }}>
               Register Administrator Account
             </h3>
@@ -275,8 +258,8 @@ export function AdminPortalPage() {
                     setRole(e.target.value as "PLATFORM_ADMIN" | "SUPER_ADMIN")
                   }
                 >
-                  <option value="PLATFORM_ADMIN">PLATFORM_ADMIN</option>
-                  <option value="SUPER_ADMIN">SUPER_ADMIN</option>
+                  <option value="PLATFORM_ADMIN">Platform Admin</option>
+                  <option value="SUPER_ADMIN">Super Admin</option>
                 </select>
               </div>
               <button className="btn btn--primary" type="submit" disabled={creating}>
@@ -292,7 +275,7 @@ export function AdminPortalPage() {
               </h3>
               <form className="form-grid" onSubmit={handleConfirmStatusChange}>
                 <div className="field">
-                  <label htmlFor="status-reason">Reason (required for FR-ADM-06)</label>
+                  <label htmlFor="status-reason">Reason (required)</label>
                   <input
                     id="status-reason"
                     type="text"
@@ -350,10 +333,10 @@ export function AdminPortalPage() {
                   style={{ padding: "0.45rem 0.65rem", borderRadius: "0.375rem", border: "1px solid #cbd5e1" }}
                 >
                   <option value="">All Statuses</option>
-                  <option value="PENDING_ACTIVATION">PENDING_ACTIVATION</option>
-                  <option value="ACTIVE">ACTIVE</option>
-                  <option value="SUSPENDED">SUSPENDED</option>
-                  <option value="DEACTIVATED">DEACTIVATED</option>
+                  <option value="PENDING_ACTIVATION">Pending Activation</option>
+                  <option value="ACTIVE">Active</option>
+                  <option value="SUSPENDED">Suspended</option>
+                  <option value="DEACTIVATED">Deactivated</option>
                 </select>
               </div>
             </div>
@@ -382,11 +365,11 @@ export function AdminPortalPage() {
                           <strong>{admin.full_name}</strong>
                           <div className="muted">{admin.email}</div>
                         </td>
-                        <td>{admin.role}</td>
+                        <td>{formatRoleLabel(admin.role)}</td>
                         <td>
                           <StatusBadge
                             variant={getStatusVariant(admin.status)}
-                            label={admin.status}
+                            label={formatUserStatusLabel(admin.status)}
                           />
                         </td>
                         <td>
@@ -463,6 +446,8 @@ export function AdminPortalPage() {
               </div>
             )}
           </section>
+            </>
+          )}
         </>
       )}
     </>

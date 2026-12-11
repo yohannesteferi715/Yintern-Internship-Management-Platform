@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import yintrenLogo from "../../assets/Yintren Graduation Mark.png";
 import { PLATFORM_MOTTO, PLATFORM_TITLE } from "../../constants/branding";
 import { useAuth } from "../../features/auth/context/AuthContext";
-import { getPortalPathForRole } from "../../types/api";
+import { formatRoleLabel, getPortalPathForRole } from "../../types/api";
 import { StatusBadge } from "../ui/StateDisplay";
 
 interface AppShellProps {
@@ -42,6 +42,9 @@ export function AppShell({ children }: AppShellProps) {
                   <Link className="app-nav__link" to="/activate">
                     Activate
                   </Link>
+                  <Link className="app-nav__link" to="/register">
+                    Register
+                  </Link>
                 </>
               )}
               <Link className="app-nav__link" to="/status">
@@ -52,7 +55,7 @@ export function AppShell({ children }: AppShellProps) {
             {isAuthenticated && user && (
               <div className="app-header__user">
                 <span>{user.full_name}</span>
-                <StatusBadge variant="success" label={user.role} />
+                <StatusBadge variant="success" label={formatRoleLabel(user.role)} />
                 <button
                   type="button"
                   className="btn btn--secondary btn--sm"

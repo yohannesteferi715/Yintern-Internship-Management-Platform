@@ -16,6 +16,7 @@ const PUBLIC_NAV_ITEMS: NavRouteItem[] = [
   { label: "Home", to: "/" },
   { label: "Sign In", to: "/login" },
   { label: "Activate", to: "/activate", matchPaths: ["/activate", "/reset-password"] },
+  { label: "Register", to: "/register" },
   { label: "System Status", to: "/status" },
 ];
 

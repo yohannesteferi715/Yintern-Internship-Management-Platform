@@ -125,6 +125,9 @@ export function LandingPage() {
                 <span className="landing-quick-pill__dot" />
                 {PLATFORM_MOTTO}
               </span>
+              <Link to="/register" className="landing-hero__text-cta">
+                Register Institution <ArrowRightIcon />
+              </Link>
               <Link to="/reset-password" className="landing-hero__text-cta">
                 Forgot Password? <ArrowRightIcon />
               </Link>

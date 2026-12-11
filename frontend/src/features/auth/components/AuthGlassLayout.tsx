@@ -5,14 +5,15 @@ import { PublicNavbar } from "../../../components/layout/PublicNavbar";
 interface AuthGlassLayoutProps {
   title: string;
   subtitle?: string;
+  wide?: boolean;
   children: ReactNode;
 }
 
 /**
- * Shared full-bleed glassmorphism layout for public auth routes (/login, /activate, /reset-password),
+ * Shared full-bleed glassmorphism layout for public auth routes (/login, /activate, /reset-password, /register),
  * using the unified PublicNavbar shared with the Landing Page.
  */
-export function AuthGlassLayout({ title, subtitle, children }: AuthGlassLayoutProps) {
+export function AuthGlassLayout({ title, subtitle, wide = false, children }: AuthGlassLayoutProps) {
   return (
     <div
       className="auth-stage"
@@ -22,9 +23,9 @@ export function AuthGlassLayout({ title, subtitle, children }: AuthGlassLayoutPr
     >
       <PublicNavbar />
 
-      <div className="auth-stage__center">
-        <div className="auth-stage__content">
-          <div className="auth-glass-frame">
+      <div className={`auth-stage__center ${wide ? "auth-stage__center--wide" : ""}`}>
+        <div className={`auth-stage__content ${wide ? "auth-stage__content--wide" : ""}`}>
+          <div className={`auth-glass-frame ${wide ? "auth-glass-frame--wide" : ""}`}>
             <section className="auth-glass-card" aria-labelledby="auth-card-heading">
               <h1 id="auth-card-heading" className="auth-glass-card__title">
                 {title}
