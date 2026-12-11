@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import campusBg from "../../../assets/Campus Collaboration at Golden Hour.png";
 import yintrenLogo from "../../../assets/Yintren Graduation Mark.png";
+import { PLATFORM_MOTTO } from "../../../constants/branding";
 
 interface AuthGlassLayoutProps {
   title: string;
@@ -21,6 +22,12 @@ export function AuthGlassLayout({ title, subtitle, children }: AuthGlassLayoutPr
       }}
     >
       <div className="auth-stage__topbar">
+        <div className="auth-motto-banner" aria-label="Platform motto">
+          <span className="auth-motto-banner__dot" aria-hidden="true" />
+          <span className="auth-motto-banner__text">{PLATFORM_MOTTO}</span>
+          <span className="auth-motto-banner__line" aria-hidden="true" />
+        </div>
+
         <Link className="auth-stage__status-link" to="/status">
           System Status
         </Link>

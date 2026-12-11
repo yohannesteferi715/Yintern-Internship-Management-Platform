@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import yintrenLogo from "../../assets/Yintren Graduation Mark.png";
+import { PLATFORM_MOTTO, PLATFORM_TITLE } from "../../constants/branding";
 import { useAuth } from "../../features/auth/context/AuthContext";
 import { getPortalPathForRole } from "../../types/api";
 import { StatusBadge } from "../ui/StateDisplay";
@@ -29,7 +30,10 @@ export function AppShell({ children }: AppShellProps) {
           >
             <img src={yintrenLogo} alt="Yintren" className="app-header__logo-img" />
           </Link>
-          <h1 className="app-header__title">Internship Management Platform</h1>
+          <div className="app-header__title-group">
+            <h1 className="app-header__title">{PLATFORM_TITLE}</h1>
+            <span className="app-header__motto">{PLATFORM_MOTTO}</span>
+          </div>
           <nav className="app-nav" aria-label="Primary navigation">
             {isAuthenticated && user ? (
               <Link className="app-nav__link" to={getPortalPathForRole(user.role)}>

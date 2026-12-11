@@ -2,8 +2,14 @@
   color-scheme: light;
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   line-height: 1.5;
-  color: #111827;
-  background-color: #f8fafc;
+  color: #0f172a;
+  --blue-deep: #042152;
+  --blue-primary: #0a3d8f;
+  --blue-faded: rgba(12, 62, 138, 0.42);
+  --blue-faded-soft: rgba(12, 62, 138, 0.07);
+  --blue-faded-border: rgba(12, 62, 138, 0.22);
+  --blue-glow: rgba(147, 197, 253, 0.38);
+  background: linear-gradient(180deg, #eef4ff 0%, #f8fafc 45%, #f1f5f9 100%);
 }
 
 *,
@@ -18,7 +24,63 @@ body {
 }
 
 /* =========================================================
-   Authenticated Portal Shell
+   Animations (GPU-friendly + accessible reduced-motion)
+   ========================================================= */
+@keyframes mottoFadeSlide {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes cardReveal {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes mottoShimmer {
+  0% {
+    background-position: -180% 0;
+  }
+  100% {
+    background-position: 180% 0;
+  }
+}
+
+@keyframes pulseDot {
+  0%,
+  100% {
+    opacity: 0.7;
+    transform: scale(0.95);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.2);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* =========================================================
+   Authenticated Portal Shell (Blue Faded Theme)
    ========================================================= */
 .app-shell {
   min-height: 100vh;
@@ -32,8 +94,11 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  padding: 0.75rem 1.25rem;
-  background-color: #06255b;
+  padding: 0.8rem 1.25rem;
+  background: linear-gradient(135deg, rgba(4, 33, 82, 0.96) 0%, rgba(12, 62, 138, 0.86) 100%);
+  border-bottom: 1px solid rgba(147, 197, 253, 0.25);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   color: #f8fafc;
 }
 
@@ -59,10 +124,24 @@ body {
   display: block;
 }
 
+.app-header__title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.05rem;
+}
+
 .app-header__title {
   margin: 0;
   font-size: 1rem;
   font-weight: 600;
+}
+
+.app-header__motto {
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+  color: rgba(191, 219, 254, 0.95);
+  animation: mottoFadeSlide 0.6s ease-out both;
 }
 
 .app-nav {
@@ -91,6 +170,16 @@ body {
   font-size: 0.85rem;
 }
 
+.app-header .btn--secondary {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(191, 219, 254, 0.35);
+  color: #ffffff;
+}
+
+.app-header .btn--secondary:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.24);
+}
+
 .app-main {
   flex: 1;
   width: 100%;
@@ -103,42 +192,97 @@ body {
 }
 
 /* =========================================================
-   Glassmorphism Auth Stage (Figma Reference)
+   Glassmorphism Auth Stage (Figma Reference + Top Motto)
    ========================================================= */
 .auth-stage {
   min-height: 100vh;
   width: 100%;
-  background-color: #042054;
+  background-color: var(--blue-deep);
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;
   display: flex;
   flex-direction: column;
-  padding: 1rem 1.25rem 1.75rem;
+  padding: 1.5rem 1.5rem 2rem;
 }
 
 .auth-stage__topbar {
+  position: relative;
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: center;
   width: 100%;
   max-width: 1200px;
-  margin: 0 auto 0.5rem;
+  margin: 0.5rem auto 1.5rem;
+  min-height: 44px;
+}
+
+.auth-motto-banner {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.55rem 1.25rem;
+  border-radius: 9999px;
+  background: linear-gradient(135deg, rgba(12, 62, 138, 0.48) 0%, rgba(4, 33, 82, 0.64) 100%);
+  border: 1px solid rgba(147, 197, 253, 0.34);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 8px 24px rgba(2, 16, 44, 0.28);
+  animation: mottoFadeSlide 0.7s ease-out both;
+  overflow: hidden;
+}
+
+.auth-motto-banner__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background: #93c5fd;
+  box-shadow: 0 0 10px rgba(147, 197, 253, 0.9);
+  animation: pulseDot 2.4s ease-in-out infinite;
+  flex-shrink: 0;
+}
+
+.auth-motto-banner__text {
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  background: linear-gradient(90deg, #ffffff 0%, #bfdbfe 45%, #ffffff 55%, #e0f2fe 100%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: mottoShimmer 5.5s linear infinite;
+}
+
+.auth-motto-banner__line {
+  position: absolute;
+  left: 16%;
+  right: 16%;
+  bottom: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, rgba(147, 197, 253, 0.85), transparent);
+  background-size: 200% 100%;
+  animation: mottoShimmer 4s linear infinite;
 }
 
 .auth-stage__status-link {
-  color: rgba(248, 250, 252, 0.9);
-  background: rgba(6, 37, 91, 0.55);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  padding: 0.35rem 0.75rem;
+  position: absolute;
+  right: 0;
+  color: rgba(248, 250, 252, 0.92);
+  background: rgba(12, 62, 138, 0.45);
+  border: 1px solid rgba(147, 197, 253, 0.28);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  padding: 0.4rem 0.85rem;
   border-radius: 9999px;
   font-size: 0.8rem;
   text-decoration: none;
+  transition: background-color 0.15s ease;
 }
 
 .auth-stage__status-link:hover {
-  background: rgba(6, 37, 91, 0.8);
+  background: rgba(12, 62, 138, 0.78);
   color: #ffffff;
 }
 
@@ -157,17 +301,18 @@ body {
   max-width: 440px;
   padding: 0.75rem;
   border-radius: 1.5rem;
-  background: rgba(8, 43, 102, 0.28);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(12, 62, 138, 0.28);
+  border: 1px solid rgba(147, 197, 253, 0.2);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
+  animation: cardReveal 0.65s ease-out both;
 }
 
 .auth-glass-card {
   width: 100%;
   padding: 2rem 1.75rem;
   border-radius: 1.15rem;
-  background: linear-gradient(155deg, rgba(255, 255, 255, 0.16) 0%, rgba(12, 62, 138, 0.42) 100%);
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.16) 0%, var(--blue-faded) 100%);
   border: 1px solid rgba(255, 255, 255, 0.28);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
@@ -243,11 +388,10 @@ body {
 }
 
 .auth-glass-field input:focus {
-  border-color: #60a5fa;
-  box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.35);
+  border-color: #93c5fd;
+  box-shadow: 0 0 0 3px var(--blue-glow);
 }
 
-.auth-glass-field input--with-toggle,
 .auth-input-wrap input[type="password"],
 .auth-input-wrap input[type="text"] {
   padding-right: 2.5rem;
@@ -291,19 +435,20 @@ body {
   width: 100%;
   height: 44px;
   margin-top: 0.2rem;
-  border: none;
+  border: 1px solid rgba(147, 197, 253, 0.25);
   border-radius: 0.5rem;
-  background: #042152;
+  background: linear-gradient(135deg, var(--blue-deep) 0%, var(--blue-primary) 100%);
   color: #ffffff;
   font: inherit;
   font-size: 0.95rem;
   font-weight: 600;
   cursor: pointer;
-  transition: background-color 0.15s ease;
+  transition: transform 0.15s ease, filter 0.15s ease;
 }
 
 .auth-glass-submit:hover:not(:disabled) {
-  background: #073078;
+  filter: brightness(1.12);
+  transform: translateY(-1px);
 }
 
 .auth-glass-submit:disabled {
@@ -356,6 +501,16 @@ body {
 }
 
 @media (max-width: 899px) {
+  .auth-stage__topbar {
+    flex-direction: column;
+    gap: 0.75rem;
+    margin-bottom: 1.25rem;
+  }
+
+  .auth-stage__status-link {
+    position: static;
+  }
+
   .auth-stage__content {
     justify-content: center;
   }
@@ -366,13 +521,14 @@ body {
 }
 
 /* =========================================================
-   Shared Dashboard Cards, Forms, Tables & Badges
+   Shared Dashboard Cards, Forms, Tables & Badges (Blue Faded)
    ========================================================= */
 .card {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 0.5rem;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid var(--blue-faded-border);
+  border-radius: 0.65rem;
   padding: 1.25rem;
+  box-shadow: 0 6px 20px rgba(4, 33, 82, 0.05);
 }
 
 .form-grid {
@@ -398,7 +554,7 @@ body {
 .field label {
   font-size: 0.875rem;
   font-weight: 600;
-  color: #334155;
+  color: #1e3a5f;
 }
 
 .field input,
@@ -407,10 +563,18 @@ body {
   width: 100%;
   padding: 0.55rem 0.7rem;
   border: 1px solid #cbd5e1;
-  border-radius: 0.375rem;
+  border-radius: 0.45rem;
   font: inherit;
   font-size: 0.95rem;
   background: #ffffff;
+}
+
+.field input:focus,
+.field select:focus,
+.field textarea:focus {
+  outline: none;
+  border-color: var(--blue-primary);
+  box-shadow: 0 0 0 3px rgba(12, 62, 138, 0.14);
 }
 
 .btn {
@@ -419,12 +583,13 @@ body {
   justify-content: center;
   gap: 0.35rem;
   padding: 0.55rem 0.95rem;
-  border-radius: 0.375rem;
+  border-radius: 0.45rem;
   border: 1px solid transparent;
   font: inherit;
   font-size: 0.875rem;
   font-weight: 600;
   cursor: pointer;
+  transition: filter 0.15s ease, transform 0.12s ease;
 }
 
 .btn:disabled {
@@ -433,14 +598,22 @@ body {
 }
 
 .btn--primary {
-  background: #1d4ed8;
+  background: linear-gradient(135deg, var(--blue-primary) 0%, var(--blue-deep) 100%);
   color: #ffffff;
 }
 
+.btn--primary:hover:not(:disabled) {
+  filter: brightness(1.1);
+}
+
 .btn--secondary {
-  background: #f1f5f9;
-  border-color: #cbd5e1;
-  color: #0f172a;
+  background: var(--blue-faded-soft);
+  border-color: var(--blue-faded-border);
+  color: var(--blue-deep);
+}
+
+.btn--secondary:hover:not(:disabled) {
+  background: rgba(12, 62, 138, 0.13);
 }
 
 .btn--danger {
@@ -479,7 +652,7 @@ body {
 .state-box {
   padding: 0.9rem 1rem;
   border-radius: 0.5rem;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--blue-faded-border);
   background: #ffffff;
 }
 
@@ -496,9 +669,9 @@ body {
 }
 
 .code-banner {
-  border: 2px solid #0284c7;
-  background: #f0f9ff;
-  border-radius: 0.5rem;
+  border: 1.5px solid rgba(12, 62, 138, 0.36);
+  background: linear-gradient(135deg, rgba(12, 62, 138, 0.08) 0%, rgba(59, 130, 246, 0.13) 100%);
+  border-radius: 0.65rem;
   padding: 1rem;
   display: flex;
   flex-direction: column;
@@ -510,7 +683,7 @@ body {
   font-size: 1.35rem;
   font-weight: 700;
   letter-spacing: 0.08em;
-  color: #0c4a6e;
+  color: var(--blue-deep);
 }
 
 .table-wrap {
@@ -533,9 +706,9 @@ body {
 }
 
 .data-table th {
-  color: #475569;
+  color: var(--blue-deep);
   font-weight: 600;
-  background: #f8fafc;
+  background: var(--blue-faded-soft);
 }
 
 .actions-cell {
