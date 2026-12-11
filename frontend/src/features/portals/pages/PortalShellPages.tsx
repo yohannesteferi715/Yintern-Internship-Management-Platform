@@ -25,7 +25,7 @@ export function UniversityPortalPage() {
   return (
     <RolePortalCard
       title="University Portal"
-      subtitle="Authenticated university administrator and supervisor workspace (Stages 04, 05, and 11)."
+      subtitle="Workspace for university administrators and faculty supervisors coordinating student internships."
     />
   );
 }
@@ -34,7 +34,7 @@ export function OrganizationPortalPage() {
   return (
     <RolePortalCard
       title="Organization Portal"
-      subtitle="Authenticated organization administrator and workplace mentor workspace (Stages 04, 06, 08, 09, and 10)."
+      subtitle="Workspace for host organization administrators and workplace mentors guiding student interns."
     />
   );
 }
@@ -43,7 +43,7 @@ export function StudentPortalPage() {
   return (
     <RolePortalCard
       title="Student Portal"
-      subtitle="Authenticated student profile, supervisor selection, discovery, and placement workspace (Stages 05, 07, 09, and 10)."
+      subtitle="Dedicated student workspace for internship onboarding, supervision coordination, and placement readiness."
     />
   );
 }

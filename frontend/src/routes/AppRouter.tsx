@@ -1,29 +1,17 @@
-import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Outlet, Route, Routes } from "react-router-dom";
 import { AppShell } from "../components/layout/AppShell";
 import { EmptyState } from "../components/ui/StateDisplay";
 import { AdminPortalPage } from "../features/admin/pages/AdminPortalPage";
-import { useAuth } from "../features/auth/context/AuthContext";
 import { ActivateAccountPage } from "../features/auth/pages/ActivateAccountPage";
 import { LoginPage } from "../features/auth/pages/LoginPage";
 import { FoundationStatusPage } from "../features/health/pages/FoundationStatusPage";
+import { LandingPage } from "../features/landing/pages/LandingPage";
 import {
   OrganizationPortalPage,
   StudentPortalPage,
   UniversityPortalPage,
 } from "../features/portals/pages/PortalShellPages";
-import { getPortalPathForRole } from "../types/api";
 import { ProtectedRoute } from "./ProtectedRoute";
-
-function RootRedirect() {
-  const { user, isAuthenticated, isLoading } = useAuth();
-  if (isLoading) {
-    return null;
-  }
-  if (isAuthenticated && user) {
-    return <Navigate to={getPortalPathForRole(user.role)} replace />;
-  }
-  return <Navigate to="/login" replace />;
-}
 
 function PortalShellLayout() {
   return (
@@ -37,7 +25,7 @@ export function AppRouter() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route path="/" element={<RootRedirect />} />
+        <Route path="/" element={<LandingPage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/activate" element={<ActivateAccountPage mode="activate" />} />
         <Route path="/reset-password" element={<ActivateAccountPage mode="reset" />} />
@@ -81,7 +69,7 @@ export function AppRouter() {
             element={
               <EmptyState
                 title="Page not found"
-                description="The requested route does not exist in this V0 build."
+                description="The page you requested could not be found."
               />
             }
           />

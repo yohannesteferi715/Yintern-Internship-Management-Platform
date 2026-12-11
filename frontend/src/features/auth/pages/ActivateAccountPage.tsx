@@ -61,8 +61,8 @@ export function ActivateAccountPage({ mode }: ActivateAccountPageProps) {
       title={isReset ? "Reset Password" : "Activate Account"}
       subtitle={
         isReset
-          ? "Enter your e-mail and the XXXX-XXXX reset code issued by your administrator."
-          : "Enter your registered e-mail, the XXXX-XXXX activation code from your administrator, and choose a password."
+          ? "Enter your e-mail and the 8-character reset code issued by your administrator."
+          : "Enter your registered e-mail, the 8-character activation code from your administrator, and choose a password."
       }
     >
       {errorMessage && (
@@ -96,7 +96,7 @@ export function ActivateAccountPage({ mode }: ActivateAccountPageProps) {
 
         <div className="auth-glass-field">
           <label htmlFor="code-value">
-            {isReset ? "Reset Code (XXXX-XXXX)" : "Activation Code (XXXX-XXXX)"}
+            {isReset ? "Reset Code" : "Activation Code"}
           </label>
           <input
             id="code-value"

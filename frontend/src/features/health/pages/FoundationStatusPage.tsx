@@ -20,7 +20,7 @@ export function FoundationStatusPage() {
         if (err instanceof DOMException && err.name === "AbortError") {
           return;
         }
-        const message = err instanceof Error ? err.message : "Failed to reach backend API";
+        const message = err instanceof Error ? err.message : "Unable to reach the platform service right now.";
         setState({ status: "error", message });
       });
   }, []);
@@ -34,14 +34,14 @@ export function FoundationStatusPage() {
   return (
     <section className="card" aria-labelledby="foundation-heading">
       <h2 id="foundation-heading" style={{ marginTop: 0 }}>
-        Platform Foundation Status (V0)
+        Platform Service Status
       </h2>
       <p style={{ color: "#475569" }}>
-        Verifies connectivity between the React frontend, FastAPI backend, and PostgreSQL database.
+        Verifies live connection status across the Yintren portal service and database.
       </p>
 
       {state.status === "loading" && (
-        <LoadingState message="Checking API and database health (initial free-tier wake-up may take a moment)..." />
+        <LoadingState message="Checking service availability (initial start-up may take a moment)..." />
       )}
 
       {state.status === "error" && (
@@ -50,7 +50,7 @@ export function FoundationStatusPage() {
 
       {state.status === "success" && (
         <dl style={{ display: "grid", gridTemplateColumns: "auto 1fr", gap: "0.5rem 1rem", margin: 0 }}>
-          <dt style={{ fontWeight: 600 }}>API Status</dt>
+          <dt style={{ fontWeight: 600 }}>Portal Service</dt>
           <dd style={{ margin: 0 }}>
             <StatusBadge
               variant={state.data.status === "ok" ? "success" : "warning"}

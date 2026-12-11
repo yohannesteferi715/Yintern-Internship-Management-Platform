@@ -18,25 +18,20 @@
   box-sizing: border-box;
 }
 
+html,
+body {
+  overflow-x: clip;
+}
+
 body {
   margin: 0;
-  min-width: 320px;
+  width: 100%;
+  overflow-x: clip;
 }
 
 /* =========================================================
    Animations (GPU-friendly + accessible reduced-motion)
    ========================================================= */
-@keyframes mottoFadeSlide {
-  from {
-    opacity: 0;
-    transform: translateY(-10px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
 @keyframes cardReveal {
   from {
     opacity: 0;
@@ -45,27 +40,6 @@ body {
   to {
     opacity: 1;
     transform: translateY(0) scale(1);
-  }
-}
-
-@keyframes mottoShimmer {
-  0% {
-    background-position: -180% 0;
-  }
-  100% {
-    background-position: 180% 0;
-  }
-}
-
-@keyframes pulseDot {
-  0%,
-  100% {
-    opacity: 0.7;
-    transform: scale(0.95);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1.2);
   }
 }
 
@@ -80,21 +54,30 @@ body {
 }
 
 /* =========================================================
+   Shared Editorial / Art-Italic Motto Typography (Static)
+   ========================================================= */
+.app-header__motto {
+  font-family: "Palatino Linotype", "Book Antiqua", Palatino, "P052", Georgia, serif;
+  font-style: italic;
+  font-weight: 600;
+  letter-spacing: 0.045em;
+  color: #fbbf24;
+  text-shadow: 0 2px 10px rgba(2, 16, 44, 0.55);
+  animation: none;
+}
+
+/* =========================================================
    Authenticated Portal Shell (Blue Faded Theme)
    ========================================================= */
 .app-shell {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
+  overflow-x: hidden;
 }
 
 .app-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.8rem 1.25rem;
+  padding: 0.85rem 1.75rem;
   background: linear-gradient(135deg, rgba(4, 33, 82, 0.96) 0%, rgba(12, 62, 138, 0.86) 100%);
   border-bottom: 1px solid rgba(147, 197, 253, 0.25);
   backdrop-filter: blur(10px);
@@ -102,46 +85,56 @@ body {
   color: #f8fafc;
 }
 
-.app-header__brand {
+.app-header__inner {
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.85rem;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+}
+
+.app-header__right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.65rem 1.25rem;
 }
 
 .app-header__logo-badge {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   background: #ffffff;
-  padding: 0.25rem 0.55rem;
-  border-radius: 0.45rem;
+  padding: 0.2rem 0.45rem;
+  border-radius: 0.65rem;
+  border: 1px solid rgba(12, 62, 138, 0.14);
   text-decoration: none;
+  box-shadow: 0 6px 18px rgba(4, 33, 82, 0.14);
 }
 
 .app-header__logo-img {
-  height: 28px;
-  width: auto;
+  width: 142px;
+  height: 54px;
+  object-fit: cover;
+  object-position: 50% 48%;
   display: block;
-}
-
-.app-header__title-group {
-  display: flex;
-  flex-direction: column;
-  gap: 0.05rem;
 }
 
 .app-header__title {
   margin: 0;
-  font-size: 1rem;
+  font-size: 1.05rem;
   font-weight: 600;
 }
 
 .app-header__motto {
-  font-size: 0.75rem;
-  font-weight: 500;
-  letter-spacing: 0.03em;
-  color: rgba(191, 219, 254, 0.95);
-  animation: mottoFadeSlide 0.6s ease-out both;
+  font-size: 1.2rem;
+  line-height: 1.25;
+  color: #b45309;
+  text-shadow: none;
 }
 
 .app-nav {
@@ -185,14 +178,31 @@ body {
   width: 100%;
   max-width: 1040px;
   margin: 0 auto;
-  padding: 1.25rem 1rem;
+  padding: 2rem 1.25rem 2.75rem;
   display: flex;
   flex-direction: column;
-  gap: 1.25rem;
+}
+
+.app-main__inner {
+  width: 100%;
+  margin: auto 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.app-brand-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  text-align: center;
+  margin: 0.5rem 0 0.25rem;
 }
 
 /* =========================================================
-   Glassmorphism Auth Stage (Figma Reference + Top Motto)
+   Glassmorphism Auth Stage (Unified Navbar + Campus Scene)
    ========================================================= */
 .auth-stage {
   min-height: 100vh;
@@ -203,97 +213,28 @@ body {
   background-repeat: no-repeat;
   display: flex;
   flex-direction: column;
-  padding: 1.5rem 1.5rem 2rem;
+  padding: 0;
+  overflow-x: hidden;
 }
 
-.auth-stage__topbar {
+.auth-stage__center {
   position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  max-width: 1200px;
-  margin: 0.5rem auto 1.5rem;
-  min-height: 44px;
-}
-
-.auth-motto-banner {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.65rem;
-  padding: 0.55rem 1.25rem;
-  border-radius: 9999px;
-  background: linear-gradient(135deg, rgba(12, 62, 138, 0.48) 0%, rgba(4, 33, 82, 0.64) 100%);
-  border: 1px solid rgba(147, 197, 253, 0.34);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  box-shadow: 0 8px 24px rgba(2, 16, 44, 0.28);
-  animation: mottoFadeSlide 0.7s ease-out both;
-  overflow: hidden;
-}
-
-.auth-motto-banner__dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 9999px;
-  background: #93c5fd;
-  box-shadow: 0 0 10px rgba(147, 197, 253, 0.9);
-  animation: pulseDot 2.4s ease-in-out infinite;
-  flex-shrink: 0;
-}
-
-.auth-motto-banner__text {
-  font-size: 0.95rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  background: linear-gradient(90deg, #ffffff 0%, #bfdbfe 45%, #ffffff 55%, #e0f2fe 100%);
-  background-size: 220% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  animation: mottoShimmer 5.5s linear infinite;
-}
-
-.auth-motto-banner__line {
-  position: absolute;
-  left: 16%;
-  right: 16%;
-  bottom: 0;
-  height: 2px;
-  background: linear-gradient(90deg, transparent, rgba(147, 197, 253, 0.85), transparent);
-  background-size: 200% 100%;
-  animation: mottoShimmer 4s linear infinite;
-}
-
-.auth-stage__status-link {
-  position: absolute;
-  right: 0;
-  color: rgba(248, 250, 252, 0.92);
-  background: rgba(12, 62, 138, 0.45);
-  border: 1px solid rgba(147, 197, 253, 0.28);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  padding: 0.4rem 0.85rem;
-  border-radius: 9999px;
-  font-size: 0.8rem;
-  text-decoration: none;
-  transition: background-color 0.15s ease;
-}
-
-.auth-stage__status-link:hover {
-  background: rgba(12, 62, 138, 0.78);
-  color: #ffffff;
-}
-
-.auth-stage__content {
   flex: 1;
   width: 100%;
-  max-width: 1200px;
+  max-width: 1240px;
   margin: 0 auto;
+  padding: 2.25rem 1.75rem 2.75rem;
   display: flex;
   align-items: center;
   justify-content: flex-end;
+}
+
+.auth-stage__content {
+  width: 100%;
+  max-width: 440px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .auth-glass-frame {
@@ -310,7 +251,7 @@ body {
 
 .auth-glass-card {
   width: 100%;
-  padding: 2rem 1.75rem;
+  padding: 2.25rem 2rem;
   border-radius: 1.15rem;
   background: linear-gradient(155deg, rgba(255, 255, 255, 0.16) 0%, var(--blue-faded) 100%);
   border: 1px solid rgba(255, 255, 255, 0.28);
@@ -320,24 +261,8 @@ body {
   color: #ffffff;
 }
 
-.auth-glass-card__logo-wrap {
-  display: flex;
-  justify-content: center;
-  margin-bottom: 1.15rem;
-}
-
-.auth-glass-card__logo {
-  height: 44px;
-  width: auto;
-  display: block;
-  background: rgba(255, 255, 255, 0.96);
-  padding: 0.35rem 0.85rem;
-  border-radius: 0.65rem;
-  box-shadow: 0 4px 12px rgba(2, 16, 44, 0.18);
-}
-
 .auth-glass-card__title {
-  margin: 0 0 0.35rem;
+  margin: 0 0 1rem;
   font-size: 1.55rem;
   font-weight: 700;
   letter-spacing: -0.01em;
@@ -345,7 +270,7 @@ body {
 }
 
 .auth-glass-card__subtitle {
-  margin: 0 0 1.15rem;
+  margin: -0.5rem 0 1.25rem;
   font-size: 0.85rem;
   color: rgba(226, 232, 240, 0.9);
 }
@@ -500,23 +425,49 @@ body {
   font-weight: 600;
 }
 
-@media (max-width: 899px) {
-  .auth-stage__topbar {
-    flex-direction: column;
-    gap: 0.75rem;
-    margin-bottom: 1.25rem;
-  }
-
-  .auth-stage__status-link {
-    position: static;
+@media (max-width: 1119px) {
+  .auth-stage__center {
+    justify-content: center;
+    padding: 2rem 1.25rem 2.5rem;
   }
 
   .auth-stage__content {
     justify-content: center;
   }
+}
+
+@media (max-width: 899px) {
+  .app-header__inner {
+    justify-content: center;
+    text-align: center;
+    gap: 0.65rem;
+  }
+
+  .app-header__right {
+    justify-content: center;
+  }
+
+  .auth-stage__center {
+    padding: 1.5rem 1.15rem 2.25rem;
+  }
 
   .auth-glass-card {
-    padding: 1.5rem 1.25rem;
+    padding: 1.75rem 1.35rem;
+  }
+}
+
+@media (max-width: 420px) {
+  .auth-stage__center {
+    padding: 1.15rem 0.85rem 1.75rem;
+  }
+
+  .auth-glass-frame {
+    padding: 0.5rem;
+    border-radius: 1.25rem;
+  }
+
+  .auth-glass-card {
+    padding: 1.45rem 1.05rem;
   }
 }
 
