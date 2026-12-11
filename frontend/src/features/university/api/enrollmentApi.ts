@@ -1,5 +1,6 @@
 import { apiClient } from "../../../services/apiClient";
 import type {
+  BulkStudentUploadResponse,
   CodeIssueResponse,
   EnrolledStudentCreateRequest,
   EnrolledStudentCreateResponse,
@@ -108,6 +109,18 @@ export const enrollmentApi = {
 
   createStudent: (payload: EnrolledStudentCreateRequest) =>
     apiClient.post<EnrolledStudentCreateResponse>("/university/students", payload),
+
+  downloadStudentBulkTemplate: (format: SupervisorExportFormat) => {
+    const filename =
+      format === "csv" ? "student_enrollment_template.csv" : "student_enrollment_template.xlsx";
+    return apiClient.download(`/university/students/bulk-template?format=${format}`, filename);
+  },
+
+  bulkUploadStudents: (file: File) => {
+    const formData = new FormData();
+    formData.append("file", file);
+    return apiClient.postForm<BulkStudentUploadResponse>("/university/students/bulk", formData);
+  },
 
   updateStudent: (
     studentId: string,

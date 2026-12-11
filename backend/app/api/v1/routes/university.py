@@ -2,7 +2,7 @@
 
 import uuid
 
-from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi import APIRouter, Depends, File, Query, Response, UploadFile, status
 from sqlalchemy.orm import Session
 
 from app.auth.dependencies import require_roles, require_verified_university
@@ -13,6 +13,7 @@ from app.models.university import University
 from app.models.user import User
 from app.schemas.admin import CodeIssueResponse
 from app.schemas.enrollment import (
+    BulkStudentUploadResponse,
     EnrolledStudentCreateRequest,
     EnrolledStudentCreateResponse,
     EnrolledStudentListResponse,
@@ -489,6 +490,52 @@ def register_enrolled_student(
         student=student,
         activation_code=raw_code,
         expires_at=expires_at,
+    )
+
+
+@router.get(
+    "/students/bulk-template",
+    summary="Download sample CSV or Excel template for bulk student enrollment (verified university only)",
+)
+def download_bulk_student_template(
+    export_format: SupervisorExportFormat = Query(default=SupervisorExportFormat.CSV, alias="format"),
+    ctx: tuple[User, University] = Depends(require_verified_university),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    """Return a formatted CSV or Excel template with own active department sample."""
+    _, university = ctx
+    content, media_type, content_disposition = StudentService(
+        db=db,
+        settings=settings,
+    ).build_bulk_student_template(university=university, export_format=export_format)
+    return Response(
+        content=content,
+        media_type=media_type,
+        headers={"Content-Disposition": content_disposition},
+    )
+
+
+@router.post(
+    "/students/bulk",
+    response_model=BulkStudentUploadResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Bulk register eligible students from CSV or Excel with row-by-row validation (FR-UNI-14)",
+)
+async def bulk_register_enrolled_students(
+    file: UploadFile = File(...),
+    ctx: tuple[User, University] = Depends(require_verified_university),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> BulkStudentUploadResponse:
+    """Validate CSV or Excel student records and enroll valid rows with activation codes."""
+    current_user, university = ctx
+    content = await file.read(5 * 1024 * 1024 + 1)
+    return StudentService(db=db, settings=settings).bulk_register_enrolled_students(
+        actor=current_user,
+        university=university,
+        filename=file.filename or "students.csv",
+        content=content,
     )
 
 

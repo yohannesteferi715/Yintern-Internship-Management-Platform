@@ -372,6 +372,29 @@ export interface EnrolledStudentListResponse {
   page_size: number;
 }
 
+export interface BulkStudentCreatedRow {
+  row_number: number;
+  student: EnrolledStudentPublic;
+  activation_code: string;
+  expires_at: string;
+}
+
+export interface BulkStudentErrorRow {
+  row_number: number;
+  student_code: string | null;
+  email: string | null;
+  field: string | null;
+  message: string;
+}
+
+export interface BulkStudentUploadResponse {
+  total_rows: number;
+  created_count: number;
+  failed_count: number;
+  created: BulkStudentCreatedRow[];
+  errors: BulkStudentErrorRow[];
+}
+
 export interface EligibleSupervisorOption {
   id: string;
   supervisor_code: string;

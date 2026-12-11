@@ -1,6 +1,9 @@
-"""Stage 05 tests for eligible student enrollment, student self-service profile, and supervisor link history."""
+"""Stage 05 tests for eligible student enrollment, bulk upload, self-service profile, and supervisor links."""
+
+import io
 
 from fastapi.testclient import TestClient
+from openpyxl import Workbook
 
 from app.models.user import User
 from tests.test_supervisors import _login, _setup_verified_university_with_depts
@@ -402,3 +405,136 @@ def test_independent_student_registration_login_profile_and_guards(
     )
     assert dup_uni_stu.status_code == 409
     assert dup_uni_stu.json()["error"]["code"] == "EMAIL_ALREADY_EXISTS"
+
+
+def test_fr_uni14_bulk_student_registration_csv_excel_and_row_errors(
+    client: TestClient,
+    seeded_super_admin: User,
+) -> None:
+    """FR-UNI-14: Bulk CSV & Excel upload validates duplicates, departments, missing fields row by row."""
+    sa_token = _login(client, seeded_super_admin.email, "SuperSecretPassword123!")
+    _, uni_token, cs_id, _ = _setup_verified_university_with_depts(
+        client,
+        sa_token,
+        name="Bulk Tech Uni",
+        reg_no="UNI-BULK-1",
+        admin_email="admin@bulkuni.edu",
+    )
+
+    # Pre-seed an existing student so DB-level duplicate email and code checks also trigger
+    pre_stu = client.post(
+        "/api/v1/university/students",
+        json={
+            "student_code": "UGR/0001/18",
+            "full_name": "Existing Student",
+            "email": "existing@bulkuni.edu",
+            "department_id": cs_id,
+            "batch": "2026",
+        },
+        headers={"Authorization": f"Bearer {uni_token}"},
+    )
+    assert pre_stu.status_code == 201
+
+    # Templates download cleanly
+    tpl_csv = client.get(
+        "/api/v1/university/students/bulk-template?format=csv",
+        headers={"Authorization": f"Bearer {uni_token}"},
+    )
+    assert tpl_csv.status_code == 200
+    assert "student_code,full_name,email,department,batch,phone" in tpl_csv.text
+
+    tpl_xlsx = client.get(
+        "/api/v1/university/students/bulk-template?format=xlsx",
+        headers={"Authorization": f"Bearer {uni_token}"},
+    )
+    assert tpl_xlsx.status_code == 200
+
+    # Mixed CSV: 2 valid rows (dept name + dept code) + 5 invalid rows
+    csv_body = "\n".join(
+        [
+            "student_code,full_name,email,department,batch,phone",
+            "UGR/1001/18,Hanna Tesfaye,hanna@bulkuni.edu,Computer Science,2026,+251911000010",
+            "UGR/1002/18,Mikiyas Kebede,mikiyas@bulkuni.edu,ME,2027,",
+            "UGR/1003/18,,missingname@bulkuni.edu,Computer Science,2026,",
+            "UGR/1004/18,Unknown Dept User,unkdept@bulkuni.edu,Law,2026,",
+            "UGR/1005/18,Infile Dup Email,HANNA@bulkuni.edu,Computer Science,2026,",
+            "ugr/1001/18,Infile Dup Code,otheremail@bulkuni.edu,Computer Science,2026,",
+            "UGR/0001/18,DB Dup Code,fresh@bulkuni.edu,Computer Science,2026,",
+        ]
+    )
+    res_csv = client.post(
+        "/api/v1/university/students/bulk",
+        files={"file": ("cohort_2026.csv", csv_body.encode("utf-8"), "text/csv")},
+        headers={"Authorization": f"Bearer {uni_token}"},
+    )
+    assert res_csv.status_code == 200, res_csv.text
+    payload = res_csv.json()
+    assert payload["total_rows"] == 7
+    assert payload["created_count"] == 2
+    assert payload["failed_count"] == 5
+
+    # Verify first newly enrolled student can activate immediately and log in
+    first_created = payload["created"][0]
+    assert first_created["student"]["student_code"] == "UGR/1001/18"
+    act = client.post(
+        "/api/v1/auth/activate",
+        json={
+            "email": "hanna@bulkuni.edu",
+            "code": first_created["activation_code"],
+            "new_password": "StrongPassword123!",
+        },
+    )
+    assert act.status_code == 200
+    hanna_token = _login(client, "hanna@bulkuni.edu", "StrongPassword123!")
+    assert (
+        client.get(
+            "/api/v1/student/me",
+            headers={"Authorization": f"Bearer {hanna_token}"},
+        ).json()["account_type"]
+        == "INSTITUTIONAL"
+    )
+
+    err_by_row = {item["row_number"]: item for item in payload["errors"]}
+    assert err_by_row[4]["field"] == "full_name"
+    assert err_by_row[5]["field"] == "department"
+    assert err_by_row[6]["field"] == "email"
+    assert err_by_row[7]["field"] == "student_code"
+    assert err_by_row[8]["field"] == "student_code"
+
+    # Excel (.xlsx) upload works identically
+    wb = Workbook()
+    ws = wb.active
+    ws.append(["student_code", "full_name", "email", "department", "batch", "phone"])
+    ws.append(["UGR/2001/18", "Sara Solomon", "sara@bulkuni.edu", "CS", 2026, "+251922334455"])
+    ws.append(["UGR/2002/18", "Existing Email", "existing@bulkuni.edu", "CS", 2026, ""])
+    xlsx_buf = io.BytesIO()
+    wb.save(xlsx_buf)
+    wb.close()
+
+    res_xlsx = client.post(
+        "/api/v1/university/students/bulk",
+        files={
+            "file": (
+                "cohort_2026.xlsx",
+                xlsx_buf.getvalue(),
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            )
+        },
+        headers={"Authorization": f"Bearer {uni_token}"},
+    )
+    assert res_xlsx.status_code == 200, res_xlsx.text
+    xlsx_body = res_xlsx.json()
+    assert xlsx_body["total_rows"] == 2
+    assert xlsx_body["created_count"] == 1
+    assert xlsx_body["failed_count"] == 1
+    assert xlsx_body["created"][0]["student"]["batch"] == "2026"
+    assert xlsx_body["errors"][0]["field"] == "email"
+
+    # Unsupported extension rejected cleanly
+    bad_ext = client.post(
+        "/api/v1/university/students/bulk",
+        files={"file": ("students.txt", b"hello", "text/plain")},
+        headers={"Authorization": f"Bearer {uni_token}"},
+    )
+    assert bad_ext.status_code == 400
+    assert bad_ext.json()["error"]["code"] == "UNSUPPORTED_FILE_FORMAT"

@@ -222,6 +222,35 @@ class EnrolledStudentListResponse(BaseModel):
     page_size: int
 
 
+class BulkStudentCreatedRow(BaseModel):
+    """Successfully enrolled student row from CSV/Excel bulk upload."""
+
+    row_number: int
+    student: EnrolledStudentPublic
+    activation_code: str
+    expires_at: datetime
+
+
+class BulkStudentErrorRow(BaseModel):
+    """Row-level validation or duplicate failure reported during bulk upload."""
+
+    row_number: int
+    student_code: str | None = None
+    email: str | None = None
+    field: str | None = None
+    message: str
+
+
+class BulkStudentUploadResponse(BaseModel):
+    """Summary of processed rows, enrolled students, and row-by-row validation errors."""
+
+    total_rows: int
+    created_count: int
+    failed_count: int
+    created: list[BulkStudentCreatedRow] = Field(default_factory=list)
+    errors: list[BulkStudentErrorRow] = Field(default_factory=list)
+
+
 class MemberStatusChangeRequest(BaseModel):
     """Mandatory reason when deactivating or reactivating a supervisor or student."""
 

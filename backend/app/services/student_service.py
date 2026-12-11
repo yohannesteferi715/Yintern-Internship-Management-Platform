@@ -1,9 +1,17 @@
 """Student institutional enrollment and self-service profile / supervisor-link service."""
 
+import csv
 from datetime import datetime, timezone
+import io
 import logging
+import re
 import uuid
+from zipfile import BadZipFile
 
+from openpyxl import Workbook, load_workbook
+from openpyxl.styles import Font
+from openpyxl.utils.exceptions import InvalidFileException
+from pydantic import ValidationError
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from starlette import status
@@ -27,9 +35,13 @@ from app.repositories.supervisor_link_repository import SupervisorLinkRepository
 from app.repositories.supervisor_repository import SupervisorRepository
 from app.repositories.user_repository import UserRepository, normalize_email
 from app.schemas.enrollment import (
+    BulkStudentCreatedRow,
+    BulkStudentErrorRow,
+    BulkStudentUploadResponse,
     EnrolledStudentCreateRequest,
     EnrolledStudentPublic,
     EnrolledStudentUpdateRequest,
+    SupervisorExportFormat,
 )
 from app.schemas.student import (
     EligibleSupervisorOption,
@@ -47,6 +59,145 @@ from app.services.user_lifecycle import (
 )
 
 logger = logging.getLogger(__name__)
+
+_MAX_BULK_UPLOAD_BYTES = 5 * 1024 * 1024
+_MAX_BULK_ROWS = 1000
+_REQUIRED_BULK_FIELDS = ("student_code", "full_name", "email", "department", "batch")
+_HEADER_ALIASES = {
+    "student_code": "student_code",
+    "student_id": "student_code",
+    "id": "student_code",
+    "full_name": "full_name",
+    "name": "full_name",
+    "student_name": "full_name",
+    "email": "email",
+    "e_mail": "email",
+    "email_address": "email",
+    "department": "department",
+    "department_name": "department",
+    "department_code": "department",
+    "program": "department",
+    "batch": "batch",
+    "cohort": "batch",
+    "year": "batch",
+    "academic_year": "batch",
+    "phone": "phone",
+    "phone_number": "phone",
+    "mobile": "phone",
+}
+
+
+def _normalize_header(raw: object) -> str:
+    cleaned = re.sub(r"[^a-z0-9]+", "_", str(raw or "").strip().lower()).strip("_")
+    return _HEADER_ALIASES.get(cleaned, cleaned)
+
+
+def _normalize_cell(raw: object) -> str:
+    if raw is None:
+        return ""
+    if isinstance(raw, bool):
+        return str(raw)
+    if isinstance(raw, int):
+        return str(raw)
+    if isinstance(raw, float):
+        return str(int(raw)) if raw.is_integer() else str(raw)
+    return str(raw).strip()
+
+
+def _extract_csv_or_xlsx_rows(filename: str, content: bytes) -> list[tuple[int, dict[str, str]]]:
+    if not content:
+        raise AppError(
+            code="EMPTY_UPLOAD_FILE",
+            message="Uploaded file is empty.",
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
+    if len(content) > _MAX_BULK_UPLOAD_BYTES:
+        raise AppError(
+            code="FILE_TOO_LARGE",
+            message="Uploaded file exceeds the 5 MB limit.",
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
+
+    lower_name = (filename or "").lower()
+    raw_rows: list[list[object]]
+    if lower_name.endswith(".csv"):
+        try:
+            text = content.decode("utf-8-sig")
+            raw_rows = list(csv.reader(io.StringIO(text)))
+        except (UnicodeDecodeError, csv.Error) as exc:
+            raise AppError(
+                code="INVALID_CSV_FILE",
+                message="Unable to parse CSV file. Please save as UTF-8 CSV.",
+                status_code=status.HTTP_400_BAD_REQUEST,
+            ) from exc
+    elif lower_name.endswith(".xlsx"):
+        try:
+            wb = load_workbook(io.BytesIO(content), read_only=True, data_only=True)
+        except (InvalidFileException, BadZipFile, ValueError, OSError) as exc:
+            raise AppError(
+                code="INVALID_EXCEL_FILE",
+                message="Unable to read Excel workbook. Please upload a valid .xlsx file.",
+                status_code=status.HTTP_400_BAD_REQUEST,
+            ) from exc
+        try:
+            ws = wb.active
+            if ws is None:
+                raw_rows = []
+            else:
+                raw_rows = [list(row) for row in ws.iter_rows(values_only=True)]
+        finally:
+            wb.close()
+    else:
+        raise AppError(
+            code="UNSUPPORTED_FILE_FORMAT",
+            message="Unsupported file type. Upload a .csv or .xlsx spreadsheet.",
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
+
+    if not raw_rows:
+        raise AppError(
+            code="EMPTY_UPLOAD_FILE",
+            message="Spreadsheet contains no rows.",
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
+
+    headers = [_normalize_header(cell) for cell in raw_rows[0]]
+    missing_cols = [col for col in _REQUIRED_BULK_FIELDS if col not in headers]
+    if missing_cols:
+        raise AppError(
+            code="MISSING_REQUIRED_COLUMNS",
+            message=(
+                f"Missing required column(s): {', '.join(missing_cols)}. "
+                "Expected columns: student_code, full_name, email, department, batch (and optional phone)."
+            ),
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
+
+    parsed_rows: list[tuple[int, dict[str, str]]] = []
+    for idx, values in enumerate(raw_rows[1:], start=2):
+        row_map: dict[str, str] = {}
+        for col_idx, col_name in enumerate(headers):
+            if not col_name:
+                continue
+            cell_val = _normalize_cell(values[col_idx]) if col_idx < len(values) else ""
+            if col_name not in row_map or (cell_val and not row_map[col_name]):
+                row_map[col_name] = cell_val
+        if any(row_map.get(k, "") for k in (*_REQUIRED_BULK_FIELDS, "phone")):
+            parsed_rows.append((idx, row_map))
+
+    if not parsed_rows:
+        raise AppError(
+            code="EMPTY_UPLOAD_FILE",
+            message="Spreadsheet contains header columns but no student data rows.",
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
+    if len(parsed_rows) > _MAX_BULK_ROWS:
+        raise AppError(
+            code="TOO_MANY_ROWS",
+            message=f"Upload exceeds maximum of {_MAX_BULK_ROWS} student rows per file.",
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
+    return parsed_rows
 
 
 def _to_enrolled_student_public(
@@ -177,27 +328,14 @@ class StudentService:
             for student, membership, user, dept, supervisor in rows
         ], total
 
-    def register_enrolled_student(
+    def _persist_enrolled_student(
         self,
         actor: User,
         university: University,
+        dept: Department,
         payload: EnrolledStudentCreateRequest,
-    ) -> tuple[EnrolledStudentPublic, str, datetime]:
-        """Register an eligible student with membership and activation code (no supervisor field)."""
-        dept = self._validate_active_own_department(actor, university.id, payload.department_id)
-        if (
-            self.student_repo.get_membership_by_university_and_code(
-                university.id,
-                payload.student_code,
-            )
-            is not None
-        ):
-            raise AppError(
-                code="STUDENT_CODE_EXISTS",
-                message="A student with this Student ID already exists in your university.",
-                status_code=status.HTTP_409_CONFLICT,
-            )
-
+    ) -> tuple[User, Student, InstitutionalMembership, str, datetime]:
+        """Insert a pending student User, Student profile, Membership, and activation code."""
         user, raw_code, expires_at = create_pending_user(
             db=self.db,
             settings=self.settings,
@@ -224,8 +362,37 @@ class StudentService:
             created_by=actor.id,
             updated_by=actor.id,
         )
+        self.student_repo.create(student, membership)
+        return user, student, membership, raw_code, expires_at
+
+    def register_enrolled_student(
+        self,
+        actor: User,
+        university: University,
+        payload: EnrolledStudentCreateRequest,
+    ) -> tuple[EnrolledStudentPublic, str, datetime]:
+        """Register an eligible student with membership and activation code (no supervisor field)."""
+        dept = self._validate_active_own_department(actor, university.id, payload.department_id)
+        if (
+            self.student_repo.get_membership_by_university_and_code(
+                university.id,
+                payload.student_code,
+            )
+            is not None
+        ):
+            raise AppError(
+                code="STUDENT_CODE_EXISTS",
+                message="A student with this Student ID already exists in your university.",
+                status_code=status.HTTP_409_CONFLICT,
+            )
+
         try:
-            self.student_repo.create(student, membership)
+            user, student, membership, raw_code, expires_at = self._persist_enrolled_student(
+                actor=actor,
+                university=university,
+                dept=dept,
+                payload=payload,
+            )
             self.db.commit()
         except IntegrityError as exc:
             self.db.rollback()
@@ -243,6 +410,253 @@ class StudentService:
             raw_code,
             expires_at,
         )
+
+    def build_bulk_student_template(
+        self,
+        university: University,
+        export_format: SupervisorExportFormat = SupervisorExportFormat.CSV,
+    ) -> tuple[bytes, str, str]:
+        """Generate a downloadable CSV or Excel template with own active department sample."""
+        active_depts = self.dept_repo.list_for_university(university.id, include_inactive=False)
+        sample_dept = active_depts[0].name if active_depts else "Computer Science"
+        headers = ["student_code", "full_name", "email", "department", "batch", "phone"]
+        sample_row = [
+            "UGR/1001/18",
+            "Selamawit Bekele",
+            "selamawit.bekele@example.edu",
+            sample_dept,
+            "2026",
+            "+251911000001",
+        ]
+
+        if export_format == SupervisorExportFormat.CSV:
+            buf = io.StringIO()
+            writer = csv.writer(buf)
+            writer.writerow(headers)
+            writer.writerow(sample_row)
+            return (
+                buf.getvalue().encode("utf-8"),
+                "text/csv; charset=utf-8",
+                'attachment; filename="student_enrollment_template.csv"',
+            )
+
+        wb = Workbook()
+        ws = wb.active
+        ws.title = "Students"
+        ws.append(headers)
+        for cell in ws[1]:
+            cell.font = Font(bold=True)
+        ws.append(sample_row)
+        out = io.BytesIO()
+        wb.save(out)
+        wb.close()
+        return (
+            out.getvalue(),
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            'attachment; filename="student_enrollment_template.xlsx"',
+        )
+
+    def bulk_register_enrolled_students(
+        self,
+        actor: User,
+        university: University,
+        filename: str,
+        content: bytes,
+    ) -> BulkStudentUploadResponse:
+        """Validate CSV/Excel rows, enroll valid eligible students, and report errors row-by-row."""
+        rows = _extract_csv_or_xlsx_rows(filename, content)
+        all_depts = self.dept_repo.list_for_university(university.id, include_inactive=True)
+        dept_lookup: dict[str, Department] = {}
+        for dept in all_depts:
+            dept_lookup[dept.name.strip().lower()] = dept
+            if dept.code:
+                dept_lookup.setdefault(dept.code.strip().lower(), dept)
+
+        seen_emails: set[str] = set()
+        seen_codes: set[str] = set()
+        created: list[BulkStudentCreatedRow] = []
+        errors: list[BulkStudentErrorRow] = []
+
+        for row_number, row_map in rows:
+            raw_code_id = row_map.get("student_code", "").strip()
+            raw_email = row_map.get("email", "").strip()
+            error = self._process_bulk_row(
+                actor=actor,
+                university=university,
+                row_number=row_number,
+                row_map=row_map,
+                dept_lookup=dept_lookup,
+                seen_emails=seen_emails,
+                seen_codes=seen_codes,
+                created=created,
+            )
+            if error is not None:
+                if not error.student_code and raw_code_id:
+                    error.student_code = raw_code_id
+                if not error.email and raw_email:
+                    error.email = raw_email
+                errors.append(error)
+
+        self.db.commit()
+        return BulkStudentUploadResponse(
+            total_rows=len(rows),
+            created_count=len(created),
+            failed_count=len(errors),
+            created=created,
+            errors=errors,
+        )
+
+    def _process_bulk_row(
+        self,
+        *,
+        actor: User,
+        university: University,
+        row_number: int,
+        row_map: dict[str, str],
+        dept_lookup: dict[str, Department],
+        seen_emails: set[str],
+        seen_codes: set[str],
+        created: list[BulkStudentCreatedRow],
+    ) -> BulkStudentErrorRow | None:
+        raw_code_id = row_map.get("student_code", "").strip()
+        raw_name = row_map.get("full_name", "").strip()
+        raw_email = row_map.get("email", "").strip()
+        raw_dept = row_map.get("department", "").strip()
+        raw_batch = row_map.get("batch", "").strip()
+        raw_phone = row_map.get("phone", "").strip() or None
+
+        for req_field, val in (
+            ("student_code", raw_code_id),
+            ("full_name", raw_name),
+            ("email", raw_email),
+            ("department", raw_dept),
+            ("batch", raw_batch),
+        ):
+            if not val:
+                return BulkStudentErrorRow(
+                    row_number=row_number,
+                    student_code=raw_code_id or None,
+                    email=raw_email or None,
+                    field=req_field,
+                    message=f"Missing required field '{req_field}'.",
+                )
+
+        dept = dept_lookup.get(raw_dept.lower())
+        if dept is None:
+            return BulkStudentErrorRow(
+                row_number=row_number,
+                student_code=raw_code_id,
+                email=raw_email,
+                field="department",
+                message=f"Department '{raw_dept}' was not found in your university.",
+            )
+        if not dept.is_active:
+            return BulkStudentErrorRow(
+                row_number=row_number,
+                student_code=raw_code_id,
+                email=raw_email,
+                field="department",
+                message=f"Department '{dept.name}' is inactive.",
+            )
+
+        try:
+            validated = EnrolledStudentCreateRequest(
+                student_code=raw_code_id,
+                full_name=raw_name,
+                email=raw_email,
+                department_id=dept.id,
+                batch=raw_batch,
+                phone=raw_phone,
+            )
+        except ValidationError as exc:
+            first_err = exc.errors()[0]
+            field_loc = str(first_err.get("loc", ("row",))[0])
+            msg = str(first_err.get("msg", "Invalid value")).removeprefix("Value error, ")
+            return BulkStudentErrorRow(
+                row_number=row_number,
+                student_code=raw_code_id,
+                email=raw_email,
+                field=field_loc,
+                message=msg,
+            )
+
+        normalized_email = normalize_email(str(validated.email))
+        code_key = validated.student_code.lower()
+        if normalized_email in seen_emails:
+            return BulkStudentErrorRow(
+                row_number=row_number,
+                student_code=validated.student_code,
+                email=normalized_email,
+                field="email",
+                message="Duplicate email within uploaded spreadsheet.",
+            )
+        if code_key in seen_codes:
+            return BulkStudentErrorRow(
+                row_number=row_number,
+                student_code=validated.student_code,
+                email=normalized_email,
+                field="student_code",
+                message="Duplicate Student ID within uploaded spreadsheet.",
+            )
+        if self.user_repo.get_by_email(normalized_email) is not None:
+            return BulkStudentErrorRow(
+                row_number=row_number,
+                student_code=validated.student_code,
+                email=normalized_email,
+                field="email",
+                message="An account with this email address already exists on the platform.",
+            )
+        if (
+            self.student_repo.get_membership_by_university_and_code(
+                university.id,
+                validated.student_code,
+            )
+            is not None
+        ):
+            return BulkStudentErrorRow(
+                row_number=row_number,
+                student_code=validated.student_code,
+                email=normalized_email,
+                field="student_code",
+                message="A student with this Student ID already exists in your university.",
+            )
+
+        try:
+            with self.db.begin_nested():
+                user, student, membership, raw_act_code, expires_at = self._persist_enrolled_student(
+                    actor=actor,
+                    university=university,
+                    dept=dept,
+                    payload=validated,
+                )
+        except AppError as err:
+            return BulkStudentErrorRow(
+                row_number=row_number,
+                student_code=validated.student_code,
+                email=normalized_email,
+                field="email",
+                message=err.message,
+            )
+        except IntegrityError:
+            return BulkStudentErrorRow(
+                row_number=row_number,
+                student_code=validated.student_code,
+                email=normalized_email,
+                field="student_code",
+                message="Email or Student ID already exists.",
+            )
+
+        seen_emails.add(normalized_email)
+        seen_codes.add(code_key)
+        created.append(
+            BulkStudentCreatedRow(
+                row_number=row_number,
+                student=_to_enrolled_student_public(student, membership, user, dept, None),
+                activation_code=raw_act_code,
+                expires_at=expires_at,
+            )
+        )
+        return None
 
     def update_enrolled_student(
         self,

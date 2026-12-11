@@ -30,7 +30,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const token = tokenProvider ? tokenProvider() : null;
 
   const headers = new Headers(init?.headers);
-  if (!headers.has("Content-Type")) {
+  if (!(init?.body instanceof FormData) && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
   if (token && !headers.has("Authorization")) {
@@ -84,6 +84,12 @@ export const apiClient = {
       ...init,
       method: "POST",
       body: body !== undefined ? JSON.stringify(body) : undefined,
+    }),
+  postForm: <T>(path: string, formData: FormData, init?: RequestInit) =>
+    request<T>(path, {
+      ...init,
+      method: "POST",
+      body: formData,
     }),
   patch: <T>(path: string, body?: unknown, init?: RequestInit) =>
     request<T>(path, {

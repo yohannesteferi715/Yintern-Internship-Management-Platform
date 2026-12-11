@@ -14,6 +14,7 @@ import {
   type UserStatus,
 } from "../../../types/api";
 import { enrollmentApi } from "../api/enrollmentApi";
+import { BulkStudentUploadBox } from "./BulkStudentUploadBox";
 
 interface UniversityStudentsPanelProps {
   isVerified: boolean;
@@ -293,6 +294,10 @@ export function UniversityStudentsPanel({
               {creating ? "Registering..." : "Register Student"}
             </button>
           </form>
+        )}
+
+        {isVerified && activeDepartments.length > 0 && (
+          <BulkStudentUploadBox onUploaded={loadStudents} onError={setErrorMessage} />
         )}
 
         {editing && (
