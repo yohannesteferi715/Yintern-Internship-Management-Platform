@@ -1,32 +1,30 @@
 import type { ReactNode } from "react";
 import { Navigate } from "react-router-dom";
-import type { UserRole } from "../types/api";
+import { LoadingState } from "../components/ui/StateDisplay";
+import { useAuth } from "../features/auth/context/AuthContext";
+import { getPortalPathForRole, type UserRole } from "../types/api";
 
 interface ProtectedRouteProps {
-  isAuthenticated: boolean;
-  userRole?: UserRole;
   allowedRoles?: readonly UserRole[];
-  redirectTo?: string;
   children: ReactNode;
 }
 
 /**
- * Frontend route guard boundary (backend authorization remains authoritative).
- * Wired to live session state in Stage 03 (Authentication & Authorization).
+ * Frontend route and role guard (backend authorization remains authoritative).
  */
-export function ProtectedRoute({
-  isAuthenticated,
-  userRole,
-  allowedRoles,
-  redirectTo = "/",
-  children,
-}: ProtectedRouteProps) {
-  if (!isAuthenticated) {
-    return <Navigate to={redirectTo} replace />;
+export function ProtectedRoute({ allowedRoles, children }: ProtectedRouteProps) {
+  const { user, isAuthenticated, isLoading } = useAuth();
+
+  if (isLoading) {
+    return <LoadingState message="Verifying your session..." />;
   }
 
-  if (allowedRoles && (!userRole || !allowedRoles.includes(userRole))) {
-    return <Navigate to={redirectTo} replace />;
+  if (!isAuthenticated || !user) {
+    return <Navigate to="/login" replace />;
+  }
+
+  if (allowedRoles && !allowedRoles.includes(user.role)) {
+    return <Navigate to={getPortalPathForRole(user.role)} replace />;
   }
 
   return <>{children}</>;
