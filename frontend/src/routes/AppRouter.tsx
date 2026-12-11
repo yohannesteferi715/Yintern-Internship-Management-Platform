@@ -31,20 +31,20 @@ export function AppRouter() {
         <Route path="/register" element={<RegisterInstitutionPage />} />
         <Route path="/activate" element={<ActivateAccountPage mode="activate" />} />
         <Route path="/reset-password" element={<ActivateAccountPage mode="reset" />} />
+        <Route
+          path="/admin"
+          element={
+            <ProtectedRoute
+              allowedRoles={["SUPER_ADMIN", "PLATFORM_ADMIN"]}
+              loginPath="/admin/login"
+            >
+              <AdminPortalPage />
+            </ProtectedRoute>
+          }
+        />
 
         <Route element={<PortalShellLayout />}>
           <Route path="/status" element={<FoundationStatusPage />} />
-          <Route
-            path="/admin"
-            element={
-              <ProtectedRoute
-                allowedRoles={["SUPER_ADMIN", "PLATFORM_ADMIN"]}
-                loginPath="/admin/login"
-              >
-                <AdminPortalPage />
-              </ProtectedRoute>
-            }
-          />
           <Route
             path="/university"
             element={

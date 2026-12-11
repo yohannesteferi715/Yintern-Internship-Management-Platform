@@ -1,469 +1,544 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import logoMark from "../../../assets/Yintren Graduation Mark.png";
 import { CodeCopyBanner, type OneTimeCodeNotice } from "../../../components/ui/CodeCopyBanner";
+import { PLATFORM_MOTTO, PLATFORM_NAME } from "../../../constants/branding";
+import { ApiClientError } from "../../../services/apiClient";
 import {
-  EmptyState,
-  ErrorState,
-  LoadingState,
-  StatusBadge,
-} from "../../../components/ui/StateDisplay";
-import type {
-  AdminOverviewResponse,
-  AdminStatusAction,
-  UserPublic,
-  UserStatus,
+  formatRoleLabel,
+  type AdminOverviewResponse,
+  type InstitutionVerificationItem,
+  type UserPublic,
+  type UserStatus,
 } from "../../../types/api";
-import { formatRoleLabel, formatUserStatusLabel } from "../../../types/api";
 import { useAuth } from "../../auth/context/AuthContext";
+import { institutionApi } from "../../institutions/api/institutionApi";
 import { adminApi } from "../api/adminApi";
+import { AdminAccountsSection } from "../components/AdminAccountsSection";
+import { AdminDashboardView, type AdminSectionKey } from "../components/AdminDashboardView";
+import { AdminFutureModulePanel, type FutureV0ModuleSpec } from "../components/AdminFutureModulePanel";
+import {
+  BellIcon,
+  BriefcaseIcon,
+  BuildingIcon,
+  ClipboardCheckIcon,
+  DashboardIcon,
+  FileTextIcon,
+  ShieldCheckIcon,
+  UsersIcon,
+} from "../components/AdminIcons";
 import { InstitutionVerificationQueue } from "../components/InstitutionVerificationQueue";
 
-interface PendingStatusChange {
-  user: UserPublic;
-  action: AdminStatusAction;
-}
+const FUTURE_V0_MODULES: Record<
+  Exclude<AdminSectionKey, "dashboard" | "verification" | "administrators">,
+  FutureV0ModuleSpec
+> = {
+  opportunities: {
+    title: "Internship Opportunities Oversight",
+    stageLabel: "Stage 06 (V0)",
+    srsRefs: "FR-OPP-01..07, Section 9 Read Matrix",
+    summary:
+      "Read-only Super Admin visibility across published internship listings created by verified host organizations.",
+    plannedActions: [
+      { label: "Filter by Verification State", description: "Filter opportunities once Stage 06 ships" },
+      { label: "Inspect Listing Details", description: "Open organization opportunity specifications" },
+    ],
+  },
+  applications: {
+    title: "Student Applications Oversight",
+    stageLabel: "Stages 07–08 (V0)",
+    srsRefs: "FR-APP-01..08, Section 9 Read Matrix",
+    summary:
+      "Platform-wide read visibility into student internship applications, institutional review outcomes, and host offer statuses.",
+    plannedActions: [
+      { label: "Browse Submitted Applications", description: "Inspect student application records" },
+      { label: "Inspect Decision Timeline", description: "Review university & organization approvals" },
+    ],
+  },
+  placements: {
+    title: "Active Placements Oversight",
+    stageLabel: "Stage 09 (V0)",
+    srsRefs: "FR-PLC-01..07, Section 9 Read Matrix",
+    summary:
+      "Read-only monitoring of active internship placements linking verified students, host mentors, and university supervisors.",
+    plannedActions: [
+      { label: "View Active Placements", description: "Inspect ongoing V0 internship placements" },
+      { label: "Filter by Cohort / Batch", description: "Filter active placements by cohort" },
+    ],
+  },
+  assessments: {
+    title: "Evaluations & Assessments Oversight",
+    stageLabel: "Stage 10 (V0)",
+    srsRefs: "FR-ASM-01..06, Section 9 Read Matrix",
+    summary:
+      "Read-only governance view over mentor/supervisor internship evaluations and revision requests.",
+    plannedActions: [
+      { label: "Inspect Submitted Evaluations", description: "Read finalized placement evaluations" },
+      { label: "Review Revision Requests", description: "Inspect flagged assessment revisions" },
+    ],
+  },
+  notifications: {
+    title: "In-App Notifications",
+    stageLabel: "Stage 12 (V0)",
+    srsRefs: "FR-NTF-01..04, Section 9 R (own)",
+    summary:
+      "Personal inbox notifications for your administrator account regarding verification submissions and system milestones.",
+    plannedActions: [
+      { label: "View Unread Notifications", description: "Read own notification stream" },
+      { label: "Mark All Read", description: "Acknowledge unread administrator notifications" },
+    ],
+  },
+};
 
-type AdminPortalTab = "verification" | "administrators";
-
-function getStatusVariant(status: UserStatus): "success" | "warning" | "error" {
-  switch (status) {
-    case "ACTIVE":
-      return "success";
-    case "PENDING_ACTIVATION":
-    case "SUSPENDED":
-      return "warning";
-    case "DEACTIVATED":
-      return "error";
+function getInitials(fullName: string | undefined): string {
+  if (!fullName) {
+    return "AD";
   }
+  const parts = fullName.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) {
+    return "AD";
+  }
+  if (parts.length === 1) {
+    return parts[0]!.slice(0, 2).toUpperCase();
+  }
+  return `${parts[0]![0] ?? ""}${parts[parts.length - 1]![0] ?? ""}`.toUpperCase();
 }
 
+function getErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof ApiClientError) {
+    return error.message;
+  }
+  if (error instanceof Error && error.message.trim()) {
+    return error.message;
+  }
+  return fallback;
+}
+
+/**
+ * Super Admin & Platform Admin governance portal.
+ * Implements the 2-column sidebar SaaS dashboard shell in the platform faded-blue palette,
+ * strictly enforcing OI-02 read-only mode for PLATFORM_ADMIN and V0 backend boundaries.
+ */
 export function AdminPortalPage() {
-  const { user: currentUser } = useAuth();
-  const isSuperAdmin = currentUser?.role === "SUPER_ADMIN";
+  const { user, signOut } = useAuth();
+  const navigate = useNavigate();
+
+  const [activeSection, setActiveSection] = useState<AdminSectionKey>("dashboard");
+  const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const [overview, setOverview] = useState<AdminOverviewResponse | null>(null);
-  const [admins, setAdmins] = useState<UserPublic[]>([]);
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [overviewLoading, setOverviewLoading] = useState(true);
+  const [overviewError, setOverviewError] = useState<string | null>(null);
 
-  const [statusFilter, setStatusFilter] = useState<UserStatus | "">("");
-  const [searchQuery, setSearchQuery] = useState("");
+  const [adminsSummary, setAdminsSummary] = useState<UserPublic[]>([]);
+  const [adminsSummaryTotal, setAdminsSummaryTotal] = useState(0);
+  const [adminsSummaryLoading, setAdminsSummaryLoading] = useState(false);
+  const [adminsSummaryError, setAdminsSummaryError] = useState<string | null>(null);
 
-  const [fullName, setFullName] = useState("");
-  const [email, setEmail] = useState("");
-  const [role, setRole] = useState<"PLATFORM_ADMIN" | "SUPER_ADMIN">("PLATFORM_ADMIN");
-  const [creating, setCreating] = useState(false);
+  const [institutionsSummary, setInstitutionsSummary] = useState<InstitutionVerificationItem[]>([]);
+  const [institutionsSummaryTotal, setInstitutionsSummaryTotal] = useState(0);
+  const [institutionsSummaryLoading, setInstitutionsSummaryLoading] = useState(false);
+  const [institutionsSummaryError, setInstitutionsSummaryError] = useState<string | null>(null);
 
-  const [activeTab, setActiveTab] = useState<AdminPortalTab>("verification");
-  const [issuedCode, setIssuedCode] = useState<OneTimeCodeNotice | null>(null);
+  const [adminTableItems, setAdminTableItems] = useState<UserPublic[]>([]);
+  const [adminTableTotal, setAdminTableTotal] = useState(0);
+  const [adminTableLoading, setAdminTableLoading] = useState(false);
+  const [adminTableError, setAdminTableError] = useState<string | null>(null);
+  const [adminSearch, setAdminSearch] = useState("");
+  const [adminStatusFilter, setAdminStatusFilter] = useState<UserStatus | "">("");
+  const [createFormOpen, setCreateFormOpen] = useState(false);
 
-  const [pendingStatus, setPendingStatus] = useState<PendingStatusChange | null>(null);
-  const [statusReason, setStatusReason] = useState("");
-  const [updatingStatus, setUpdatingStatus] = useState(false);
+  const [oneTimeCode, setOneTimeCode] = useState<OneTimeCodeNotice | null>(null);
+  const [refreshTick, setRefreshTick] = useState(0);
 
-  const loadData = useCallback(
+  const canManageAdministrators = Boolean(overview?.can_manage_administrators);
+
+  const loadOverviewAndSummary = useCallback(async (signal?: AbortSignal) => {
+    setOverviewLoading(true);
+    setOverviewError(null);
+    try {
+      const overviewData = await adminApi.getOverview(signal);
+      if (signal?.aborted) {
+        return;
+      }
+      setOverview(overviewData);
+
+      if (!overviewData.can_manage_administrators) {
+        setAdminsSummary([]);
+        setAdminsSummaryTotal(0);
+        setInstitutionsSummary([]);
+        setInstitutionsSummaryTotal(0);
+        return;
+      }
+
+      setAdminsSummaryLoading(true);
+      setAdminsSummaryError(null);
+      setInstitutionsSummaryLoading(true);
+      setInstitutionsSummaryError(null);
+
+      const [adminsResult, institutionsResult] = await Promise.allSettled([
+        adminApi.listAdmins({ pageSize: 100 }, signal),
+        institutionApi.listVerificationQueue({ pageSize: 100 }, signal),
+      ]);
+
+      if (signal?.aborted) {
+        return;
+      }
+
+      if (adminsResult.status === "fulfilled") {
+        setAdminsSummary(adminsResult.value.items);
+        setAdminsSummaryTotal(adminsResult.value.total);
+      } else {
+        setAdminsSummaryError(
+          getErrorMessage(adminsResult.reason, "Failed to load administrator statistics.")
+        );
+      }
+
+      if (institutionsResult.status === "fulfilled") {
+        setInstitutionsSummary(institutionsResult.value.items);
+        setInstitutionsSummaryTotal(institutionsResult.value.total);
+      } else {
+        setInstitutionsSummaryError(
+          getErrorMessage(institutionsResult.reason, "Failed to load institution statistics.")
+        );
+      }
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        return;
+      }
+      setOverviewError(getErrorMessage(err, "Unable to load admin overview."));
+    } finally {
+      if (!signal?.aborted) {
+        setOverviewLoading(false);
+        setAdminsSummaryLoading(false);
+        setInstitutionsSummaryLoading(false);
+      }
+    }
+  }, []);
+
+  const loadFilteredAdmins = useCallback(
     async (signal?: AbortSignal) => {
-      setLoading(true);
-      setErrorMessage(null);
+      if (!canManageAdministrators) {
+        return;
+      }
+      setAdminTableLoading(true);
+      setAdminTableError(null);
       try {
-        const overviewData = await adminApi.getOverview(signal);
-        setOverview(overviewData);
-        if (overviewData.can_manage_administrators) {
-          const listData = await adminApi.listAdmins(
-            {
-              status: statusFilter || undefined,
-              search: searchQuery || undefined,
-              pageSize: 50,
-            },
-            signal
-          );
-          setAdmins(listData.items);
-          setTotal(listData.total);
+        const result = await adminApi.listAdmins(
+          {
+            search: adminSearch.trim() || undefined,
+            status: adminStatusFilter || undefined,
+            pageSize: 100,
+          },
+          signal
+        );
+        if (!signal?.aborted) {
+          setAdminTableItems(result.items);
+          setAdminTableTotal(result.total);
         }
-      } catch (err: unknown) {
+      } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") {
           return;
         }
-        setErrorMessage(err instanceof Error ? err.message : "Failed to load portal data.");
+        setAdminTableError(getErrorMessage(err, "Failed to load administrator accounts."));
       } finally {
         if (!signal?.aborted) {
-          setLoading(false);
+          setAdminTableLoading(false);
         }
       }
     },
-    [statusFilter, searchQuery]
+    [adminSearch, adminStatusFilter, canManageAdministrators]
   );
 
   useEffect(() => {
     const controller = new AbortController();
-    void loadData(controller.signal);
+    void loadOverviewAndSummary(controller.signal);
     return () => controller.abort();
-  }, [loadData]);
+  }, [loadOverviewAndSummary, refreshTick]);
 
-  async function handleCreateAdmin(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setErrorMessage(null);
-    setCreating(true);
-    try {
-      const created = await adminApi.createAdmin({ email, full_name: fullName, role });
-      setIssuedCode({
-        email: created.user.email,
-        purpose: "ACTIVATION",
-        code: created.activation_code,
-        expiresAt: created.expires_at,
-      });
-      setFullName("");
-      setEmail("");
-      setRole("PLATFORM_ADMIN");
-      await loadData();
-    } catch (err: unknown) {
-      setErrorMessage(err instanceof Error ? err.message : "Failed to register administrator.");
-    } finally {
-      setCreating(false);
-    }
-  }
-
-  async function handleRegenerate(target: UserPublic) {
-    setErrorMessage(null);
-    try {
-      const res = await adminApi.regenerateActivationCode(target.id);
-      setIssuedCode({
-        email: target.email,
-        purpose: "ACTIVATION",
-        code: res.code,
-        expiresAt: res.expires_at,
-      });
-    } catch (err: unknown) {
-      setErrorMessage(err instanceof Error ? err.message : "Failed to regenerate code.");
-    }
-  }
-
-  async function handleIssueReset(target: UserPublic) {
-    setErrorMessage(null);
-    try {
-      const res = await adminApi.issueResetCode(target.id);
-      setIssuedCode({
-        email: target.email,
-        purpose: "RESET",
-        code: res.code,
-        expiresAt: res.expires_at,
-      });
-    } catch (err: unknown) {
-      setErrorMessage(err instanceof Error ? err.message : "Failed to issue reset code.");
-    }
-  }
-
-  async function handleConfirmStatusChange(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!pendingStatus) {
+  useEffect(() => {
+    if (!canManageAdministrators) {
       return;
     }
-    setErrorMessage(null);
-    setUpdatingStatus(true);
-    try {
-      await adminApi.updateAdminStatus(pendingStatus.user.id, {
-        action: pendingStatus.action,
-        reason: statusReason,
-      });
-      setPendingStatus(null);
-      setStatusReason("");
-      await loadData();
-    } catch (err: unknown) {
-      setErrorMessage(err instanceof Error ? err.message : "Failed to update account status.");
-    } finally {
-      setUpdatingStatus(false);
+    const controller = new AbortController();
+    void loadFilteredAdmins(controller.signal);
+    return () => controller.abort();
+  }, [canManageAdministrators, loadFilteredAdmins, refreshTick]);
+
+  const pendingInstitutionsCount = institutionsSummary.filter(
+    (item) => item.status === "PENDING_VERIFICATION"
+  ).length;
+
+  function triggerFullRefresh() {
+    setRefreshTick((current) => current + 1);
+  }
+
+  function handleSelectSection(section: AdminSectionKey) {
+    setActiveSection(section);
+    setSidebarOpen(false);
+    if (section === "dashboard" && canManageAdministrators) {
+      triggerFullRefresh();
     }
   }
 
-  if (loading && !overview) {
-    return <LoadingState message="Loading administration portal..." />;
+  function handleSignOut() {
+    signOut();
+    navigate("/admin/login");
   }
 
+  const sectionLabels: Record<AdminSectionKey, string> = {
+    dashboard: "Governance Dashboard",
+    verification: "Institution Verification Queue",
+    administrators: "Administrator Accounts",
+    opportunities: "Internship Opportunities (V0 Planned)",
+    applications: "Student Applications (V0 Planned)",
+    placements: "Placements Oversight (V0 Planned)",
+    assessments: "Assessments Oversight (V0 Planned)",
+    notifications: "Administrator Notifications (V0 Planned)",
+  };
+
   return (
-    <>
-      <section className="card" aria-labelledby="admin-overview-heading">
-        <h2 id="admin-overview-heading" style={{ marginTop: 0 }}>
-          {isSuperAdmin ? "Super Admin Portal" : "Platform Administrator Portal"}
-        </h2>
-        {overview && (
-          <p className="muted" style={{ marginBottom: 0 }}>
-            {overview.note}
-          </p>
-        )}
-      </section>
-
-      {errorMessage && <ErrorState message={errorMessage} onRetry={() => void loadData()} />}
-
-      {issuedCode && <CodeCopyBanner notice={issuedCode} onDismiss={() => setIssuedCode(null)} />}
-
-      {isSuperAdmin && (
-        <>
-          <div className="portal-tabs" role="tablist" aria-label="Super Admin views">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === "verification"}
-              className={`portal-tab ${activeTab === "verification" ? "is-active" : ""}`}
-              onClick={() => setActiveTab("verification")}
-            >
-              Institution Verification Queue
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === "administrators"}
-              className={`portal-tab ${activeTab === "administrators" ? "is-active" : ""}`}
-              onClick={() => setActiveTab("administrators")}
-            >
-              Administrator Accounts ({total})
-            </button>
+    <div className="admin-layout">
+      <header className="admin-mobile-bar">
+        <button
+          type="button"
+          className="btn btn--secondary btn--sm"
+          onClick={() => setSidebarOpen((open) => !open)}
+          aria-expanded={sidebarOpen}
+          aria-label="Toggle navigation menu"
+        >
+          {sidebarOpen ? "Close" : "Menu"}
+        </button>
+        <div className="admin-mobile-bar__brand">
+          <div className="app-header__logo-badge">
+            <img src={logoMark} alt={`${PLATFORM_NAME} logo`} className="app-header__logo-img" />
           </div>
+          <span className="admin-mobile-bar__title">Admin Portal</span>
+        </div>
+        <span className="admin-user-chip__avatar" aria-hidden="true">
+          {getInitials(user?.full_name)}
+        </span>
+      </header>
 
-          {activeTab === "verification" ? (
-            <InstitutionVerificationQueue />
-          ) : (
-            <>
-              <section className="card" aria-labelledby="register-admin-heading">
-            <h3 id="register-admin-heading" style={{ marginTop: 0 }}>
-              Register Administrator Account
-            </h3>
-            <form className="form-row" onSubmit={handleCreateAdmin}>
-              <div className="field">
-                <label htmlFor="admin-full-name">Full Name</label>
-                <input
-                  id="admin-full-name"
-                  type="text"
-                  required
-                  minLength={2}
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                />
-              </div>
-              <div className="field">
-                <label htmlFor="admin-email">E-mail</label>
-                <input
-                  id="admin-email"
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                />
-              </div>
-              <div className="field">
-                <label htmlFor="admin-role">Role</label>
-                <select
-                  id="admin-role"
-                  value={role}
-                  onChange={(e) =>
-                    setRole(e.target.value as "PLATFORM_ADMIN" | "SUPER_ADMIN")
-                  }
-                >
-                  <option value="PLATFORM_ADMIN">Platform Admin</option>
-                  <option value="SUPER_ADMIN">Super Admin</option>
-                </select>
-              </div>
-              <button className="btn btn--primary" type="submit" disabled={creating}>
-                {creating ? "Creating..." : "Create Administrator"}
-              </button>
-            </form>
-          </section>
+      {sidebarOpen && (
+        <div
+          className="admin-sidebar-backdrop"
+          onClick={() => setSidebarOpen(false)}
+          aria-hidden="true"
+        />
+      )}
 
-          {pendingStatus && (
-            <section className="card" aria-labelledby="status-change-heading">
-              <h3 id="status-change-heading" style={{ marginTop: 0 }}>
-                Confirm{" "}
-                {pendingStatus.action === "REACTIVATE"
-                  ? "Reactivate"
-                  : pendingStatus.action === "SUSPEND"
-                    ? "Suspend"
-                    : "Deactivate"}{" "}
-                for {pendingStatus.user.email}
-              </h3>
-              <form className="form-grid" onSubmit={handleConfirmStatusChange}>
-                <div className="field">
-                  <label htmlFor="status-reason">Reason (required)</label>
-                  <input
-                    id="status-reason"
-                    type="text"
-                    required
-                    minLength={3}
-                    value={statusReason}
-                    onChange={(e) => setStatusReason(e.target.value)}
-                  />
-                </div>
-                <div className="actions-cell">
-                  <button
-                    className={
-                      pendingStatus.action === "REACTIVATE" ? "btn btn--primary" : "btn btn--danger"
-                    }
-                    type="submit"
-                    disabled={updatingStatus}
-                  >
-                    {updatingStatus
-                      ? "Updating..."
-                      : `Confirm ${
-                          pendingStatus.action === "REACTIVATE"
-                            ? "Reactivate"
-                            : pendingStatus.action === "SUSPEND"
-                              ? "Suspend"
-                              : "Deactivate"
-                        }`}
-                  </button>
-                  <button
-                    className="btn btn--secondary"
-                    type="button"
-                    onClick={() => {
-                      setPendingStatus(null);
-                      setStatusReason("");
-                    }}
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </form>
-            </section>
-          )}
-
-          <section className="card" aria-labelledby="admin-list-heading">
-            <div
-              className="form-row"
-              style={{ justifyContent: "space-between", alignItems: "center", marginBottom: "1rem" }}
-            >
-              <h3 id="admin-list-heading" style={{ margin: 0 }}>
-                Administrator Accounts ({total})
-              </h3>
-              <div className="form-row">
-                <input
-                  aria-label="Search administrators"
-                  placeholder="Search name or email..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  style={{ padding: "0.45rem 0.65rem", borderRadius: "0.375rem", border: "1px solid #cbd5e1" }}
-                />
-                <select
-                  aria-label="Filter by account status"
-                  value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value as UserStatus | "")}
-                  style={{ padding: "0.45rem 0.65rem", borderRadius: "0.375rem", border: "1px solid #cbd5e1" }}
-                >
-                  <option value="">All Statuses</option>
-                  <option value="PENDING_ACTIVATION">Pending Activation</option>
-                  <option value="ACTIVE">Active</option>
-                  <option value="SUSPENDED">Suspended</option>
-                  <option value="DEACTIVATED">Deactivated</option>
-                </select>
-              </div>
+      <aside className={`admin-sidebar ${sidebarOpen ? "admin-sidebar--open" : ""}`} aria-label="Super Admin navigation">
+        <div className="admin-sidebar__brand">
+          <button
+            type="button"
+            className="admin-sidebar__logo-btn"
+            onClick={() => handleSelectSection("dashboard")}
+          >
+            <div className="app-header__logo-badge">
+              <img src={logoMark} alt={`${PLATFORM_NAME} logo`} className="app-header__logo-img" />
             </div>
+          </button>
+          <span className="app-header__motto admin-sidebar__motto">{PLATFORM_MOTTO}</span>
+        </div>
 
-            {admins.length === 0 ? (
-              <EmptyState
-                title="No administrator accounts found"
-                description="Adjust your search filter or register a new administrator account above."
-              />
-            ) : (
-              <div className="table-wrap">
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th>Name &amp; E-mail</th>
-                      <th>Role</th>
-                      <th>Status</th>
-                      <th>Last Status Reason</th>
-                      <th>Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {admins.map((admin) => (
-                      <tr key={admin.id}>
-                        <td>
-                          <strong>{admin.full_name}</strong>
-                          <div className="muted">{admin.email}</div>
-                        </td>
-                        <td>{formatRoleLabel(admin.role)}</td>
-                        <td>
-                          <StatusBadge
-                            variant={getStatusVariant(admin.status)}
-                            label={formatUserStatusLabel(admin.status)}
-                          />
-                        </td>
-                        <td>
-                          <div>{admin.status_reason ?? "—"}</div>
-                          {admin.status_changed_at && (
-                            <div className="muted">
-                              {new Date(admin.status_changed_at).toLocaleString()}
-                            </div>
-                          )}
-                        </td>
-                        <td>
-                          <div className="actions-cell">
-                            {admin.status === "PENDING_ACTIVATION" && (
-                              <button
-                                type="button"
-                                className="btn btn--secondary btn--sm"
-                                onClick={() => void handleRegenerate(admin)}
-                              >
-                                Regenerate Code
-                              </button>
-                            )}
-                            {admin.status === "ACTIVE" && (
-                              <button
-                                type="button"
-                                className="btn btn--secondary btn--sm"
-                                onClick={() => void handleIssueReset(admin)}
-                              >
-                                Issue Reset Code
-                              </button>
-                            )}
-                            {(admin.status === "ACTIVE" ||
-                              admin.status === "PENDING_ACTIVATION") && (
-                              <button
-                                type="button"
-                                className="btn btn--secondary btn--sm"
-                                onClick={() => {
-                                  setPendingStatus({ user: admin, action: "SUSPEND" });
-                                  setStatusReason("");
-                                }}
-                              >
-                                Suspend
-                              </button>
-                            )}
-                            {admin.status !== "DEACTIVATED" && (
-                              <button
-                                type="button"
-                                className="btn btn--danger btn--sm"
-                                onClick={() => {
-                                  setPendingStatus({ user: admin, action: "DEACTIVATE" });
-                                  setStatusReason("");
-                                }}
-                              >
-                                Deactivate
-                              </button>
-                            )}
-                            {(admin.status === "DEACTIVATED" || admin.status === "SUSPENDED") && (
-                              <button
-                                type="button"
-                                className="btn btn--primary btn--sm"
-                                onClick={() => {
-                                  setPendingStatus({ user: admin, action: "REACTIVATE" });
-                                  setStatusReason("");
-                                }}
-                              >
-                                Reactivate
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
+        <nav className="admin-sidebar__nav">
+          <span className="admin-sidebar__section-label">Governance</span>
+          <button
+            type="button"
+            className={`admin-nav-item ${activeSection === "dashboard" ? "admin-nav-item--active" : ""}`}
+            onClick={() => handleSelectSection("dashboard")}
+          >
+            <DashboardIcon className="admin-nav-item__icon" />
+            <span>Dashboard</span>
+          </button>
+
+          {canManageAdministrators && (
+            <>
+              <button
+                type="button"
+                className={`admin-nav-item ${activeSection === "verification" ? "admin-nav-item--active" : ""}`}
+                onClick={() => handleSelectSection("verification")}
+              >
+                <BuildingIcon className="admin-nav-item__icon" />
+                <span>Verification Queue</span>
+                {pendingInstitutionsCount > 0 && (
+                  <span className="admin-nav-badge">{pendingInstitutionsCount}</span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                className={`admin-nav-item ${activeSection === "administrators" ? "admin-nav-item--active" : ""}`}
+                onClick={() => handleSelectSection("administrators")}
+              >
+                <UsersIcon className="admin-nav-item__icon" />
+                <span>Administrators</span>
+              </button>
             </>
           )}
-        </>
-      )}
-    </>
+
+          <span className="admin-sidebar__section-label" style={{ marginTop: "0.75rem" }}>
+            V0 Planned Modules
+          </span>
+          <button
+            type="button"
+            className={`admin-nav-item ${activeSection === "opportunities" ? "admin-nav-item--active" : ""}`}
+            onClick={() => handleSelectSection("opportunities")}
+          >
+            <BriefcaseIcon className="admin-nav-item__icon" />
+            <span>Opportunities</span>
+            <span className="admin-nav-stage-pill">S06</span>
+          </button>
+          <button
+            type="button"
+            className={`admin-nav-item ${activeSection === "applications" ? "admin-nav-item--active" : ""}`}
+            onClick={() => handleSelectSection("applications")}
+          >
+            <FileTextIcon className="admin-nav-item__icon" />
+            <span>Applications</span>
+            <span className="admin-nav-stage-pill">S07</span>
+          </button>
+          <button
+            type="button"
+            className={`admin-nav-item ${activeSection === "placements" ? "admin-nav-item--active" : ""}`}
+            onClick={() => handleSelectSection("placements")}
+          >
+            <ClipboardCheckIcon className="admin-nav-item__icon" />
+            <span>Placements</span>
+            <span className="admin-nav-stage-pill">S09</span>
+          </button>
+          <button
+            type="button"
+            className={`admin-nav-item ${activeSection === "assessments" ? "admin-nav-item--active" : ""}`}
+            onClick={() => handleSelectSection("assessments")}
+          >
+            <ShieldCheckIcon className="admin-nav-item__icon" />
+            <span>Assessments</span>
+            <span className="admin-nav-stage-pill">S10</span>
+          </button>
+          <button
+            type="button"
+            className={`admin-nav-item ${activeSection === "notifications" ? "admin-nav-item--active" : ""}`}
+            onClick={() => handleSelectSection("notifications")}
+          >
+            <BellIcon className="admin-nav-item__icon" />
+            <span>Notifications</span>
+            <span className="admin-nav-stage-pill">S12</span>
+          </button>
+        </nav>
+
+        <div className="admin-sidebar__footer">
+          <div className="admin-user-chip">
+            <div className="admin-user-chip__avatar" aria-hidden="true">
+              {getInitials(user?.full_name)}
+            </div>
+            <div className="admin-user-chip__meta">
+              <strong>{user?.full_name ?? "Administrator"}</strong>
+              <span>{user?.email ?? ""}</span>
+              {user && (
+                <span className="admin-role-pill">{formatRoleLabel(user.role)}</span>
+              )}
+            </div>
+          </div>
+          <div className="admin-sidebar__footer-actions">
+            <Link to="/status" className="btn btn--secondary btn--sm">
+              Status
+            </Link>
+            <button type="button" className="btn btn--secondary btn--sm" onClick={handleSignOut}>
+              Sign Out
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      <main className="admin-workspace">
+        <div className="admin-topbar">
+          <div>
+            <span className="admin-topbar__eyebrow">{PLATFORM_NAME} · Administration</span>
+            <strong className="admin-topbar__section-name">{sectionLabels[activeSection]}</strong>
+          </div>
+          <div className="actions-cell">
+            {user && (
+              <span className="admin-role-badge-topbar">
+                {formatRoleLabel(user.role)}
+                {!canManageAdministrators && !overviewLoading ? " (Read-Only)" : ""}
+              </span>
+            )}
+            <button
+              type="button"
+              className="btn btn--secondary btn--sm"
+              onClick={triggerFullRefresh}
+              disabled={overviewLoading}
+            >
+              {overviewLoading ? "Refreshing..." : "Refresh"}
+            </button>
+          </div>
+        </div>
+
+        {oneTimeCode && (
+          <div style={{ marginBottom: "1rem" }}>
+            <CodeCopyBanner notice={oneTimeCode} onDismiss={() => setOneTimeCode(null)} />
+          </div>
+        )}
+
+        {activeSection === "dashboard" && (
+          <AdminDashboardView
+            overview={overview}
+            overviewLoading={overviewLoading}
+            overviewError={overviewError}
+            canManageAdministrators={canManageAdministrators}
+            adminsSummary={adminsSummary}
+            adminsTotal={adminsSummaryTotal}
+            adminsLoading={adminsSummaryLoading}
+            adminsError={adminsSummaryError}
+            institutionsSummary={institutionsSummary}
+            institutionsTotal={institutionsSummaryTotal}
+            institutionsLoading={institutionsSummaryLoading}
+            institutionsError={institutionsSummaryError}
+            onNavigate={handleSelectSection}
+            onOpenVerificationPending={() => handleSelectSection("verification")}
+            onOpenCreateAdmin={() => {
+              setCreateFormOpen(true);
+              handleSelectSection("administrators");
+            }}
+            onRetryAll={triggerFullRefresh}
+          />
+        )}
+
+        {activeSection === "verification" && canManageAdministrators && (
+          <InstitutionVerificationQueue />
+        )}
+
+        {activeSection === "administrators" && (
+          <AdminAccountsSection
+            currentUserId={user?.id ?? null}
+            canManageAdministrators={canManageAdministrators}
+            admins={adminTableItems}
+            total={adminTableTotal}
+            loading={adminTableLoading}
+            error={adminTableError}
+            search={adminSearch}
+            statusFilter={adminStatusFilter}
+            createFormOpen={createFormOpen}
+            onCreateFormOpenChange={setCreateFormOpen}
+            onSearchChange={setAdminSearch}
+            onStatusFilterChange={setAdminStatusFilter}
+            onRetry={() => void loadFilteredAdmins()}
+            onMutated={triggerFullRefresh}
+            onCodeIssued={(notice) => setOneTimeCode(notice)}
+          />
+        )}
+
+        {activeSection !== "dashboard" &&
+          activeSection !== "verification" &&
+          activeSection !== "administrators" && (
+            <AdminFutureModulePanel
+              spec={FUTURE_V0_MODULES[activeSection]}
+              onBackToDashboard={() => handleSelectSection("dashboard")}
+            />
+          )}
+      </main>
+    </div>
   );
 }
