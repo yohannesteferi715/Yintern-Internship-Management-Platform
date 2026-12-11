@@ -23,7 +23,7 @@
   - Extracted shared [`user_lifecycle.py`](file:///home/yoni/yinternproject%20/backend/app/services/user_lifecycle.py) helpers for invited user creation, activation-code regeneration, reset-code issuance, and non-destructive deactivation with immediate session revocation.
   - Created [`SupervisorRepository`](file:///home/yoni/yinternproject%20/backend/app/repositories/supervisor_repository.py), [`StudentRepository`](file:///home/yoni/yinternproject%20/backend/app/repositories/student_repository.py), and [`SupervisorLinkRepository`](file:///home/yoni/yinternproject%20/backend/app/repositories/supervisor_link_repository.py).
   - Created schemas [`enrollment.py`](file:///home/yoni/yinternproject%20/backend/app/schemas/enrollment.py) and [`student.py`](file:///home/yoni/yinternproject%20/backend/app/schemas/student.py).
-  - Created [`SupervisorService`](file:///home/yoni/yinternproject%20/backend/app/services/supervisor_service.py) (including CSV/XLSX formula-safe export) and [`StudentService`](file:///home/yoni/yinternproject%20/backend/app/services/student_service.py).
+  - Created [`SupervisorService`](file:///home/yoni/yinternproject%20/backend/app/services/supervisor_service.py) (including CSV/XLSX formula-safe export) and [`StudentService`](file:///home/yoni/yinternproject%20/backend/app/services/student_service.py), and extended [`AuthService`](file:///home/yoni/yinternproject%20/backend/app/services/auth_service.py) + [`auth.py`](file:///home/yoni/yinternproject%20/backend/app/api/v1/routes/auth.py) with isolated `/auth/admin/login` and `/auth/member/login` portal boundaries.
   - Added supervisor and student endpoints to [`university.py`](file:///home/yoni/yinternproject%20/backend/app/api/v1/routes/university.py) and created [`student.py`](file:///home/yoni/yinternproject%20/backend/app/api/v1/routes/student.py) mounted in [`router.py`](file:///home/yoni/yinternproject%20/backend/app/api/v1/router.py).
 
 ### 2.2 Frontend Implementation (`frontend/`)
@@ -33,6 +33,7 @@
   - Added [`enrollmentApi.ts`](file:///home/yoni/yinternproject%20/frontend/src/features/university/api/enrollmentApi.ts) and [`studentApi.ts`](file:///home/yoni/yinternproject%20/frontend/src/features/student/api/studentApi.ts).
   - Fixed `.form-grid > .field` vertical flex sizing in [`global.css`](file:///home/yoni/yinternproject%20/frontend/src/styles/global.css#L583-L586) so stacked portal fields keep compact spacing on desktop and mobile.
 - **Portals & Views**:
+  - Added isolated [`AdminLoginPage`](file:///home/yoni/yinternproject%20/frontend/src/features/admin/pages/AdminLoginPage.tsx) at `/admin/login` (separate from member `/login`), updated [`ProtectedRoute`](file:///home/yoni/yinternproject%20/frontend/src/routes/ProtectedRoute.tsx) and [`AppShell`](file:///home/yoni/yinternproject%20/frontend/src/components/layout/AppShell.tsx) so `/admin` redirects unauthenticated and signed-out admin sessions exclusively to `/admin/login` for institution verification (`InstitutionVerificationQueue`) and platform governance.
   - Added [`UniversitySupervisorsPanel`](file:///home/yoni/yinternproject%20/frontend/src/features/university/components/UniversitySupervisorsPanel.tsx) (registration, edit, CSV/Excel export, department/status/search filters, code banner, deactivation link-closure notice), [`UniversityStudentsPanel`](file:///home/yoni/yinternproject%20/frontend/src/features/university/components/UniversityStudentsPanel.tsx), and [`BulkStudentUploadBox`](file:///home/yoni/yinternproject%20/frontend/src/features/university/components/BulkStudentUploadBox.tsx) (CSV/Excel bulk upload, template download, activation codes export, row-by-row errors) inside [`UniversityPortalPage`](file:///home/yoni/yinternproject%20/frontend/src/features/university/pages/UniversityPortalPage.tsx), plus Supervisor self-profile view (`GET /university/supervisors/me`).
   - Added `"Create Independent Account – for individuals who are not registered through a university"` tab inside [`RegisterInstitutionPage`](file:///home/yoni/yinternproject%20/frontend/src/features/institutions/pages/RegisterInstitutionPage.tsx) (`/register`), linked from [`LoginPage`](file:///home/yoni/yinternproject%20/frontend/src/features/auth/pages/LoginPage.tsx) and [`LandingPage`](file:///home/yoni/yinternproject%20/frontend/src/features/landing/pages/LandingPage.tsx).
   - Built [`StudentPortalPage`](file:///home/yoni/yinternproject%20/frontend/src/features/student/pages/StudentPortalPage.tsx) (`/student` in [`AppRouter.tsx`](file:///home/yoni/yinternproject%20/frontend/src/routes/AppRouter.tsx)) for academic & independent applicant profile edits, plus department-prioritized supervisor selection with privacy acknowledgement and link history for university-enrolled students.
@@ -54,6 +55,8 @@
 
 | Method | Path | Auth & Role | Success Response | Key Rules / Errors |
 |---|---|---|---|---|
+| `POST` | `/api/v1/auth/admin/login` | Public (Admin credentials only) | `200` `LoginResponse` | Allows `SUPER_ADMIN`/`PLATFORM_ADMIN`; `403 ADMIN_LOGIN_ONLY` for members |
+| `POST` | `/api/v1/auth/member/login` | Public (Member credentials only) | `200` `LoginResponse` | Blocks admins with `403 USE_ADMIN_LOGIN` |
 | `GET` | `/api/v1/university/supervisors/me` | `UNIVERSITY_SUPERVISOR` | `200` `SupervisorPublic` | Own supervisor profile |
 | `GET` | `/api/v1/university/supervisors/export` | `UNIVERSITY_ADMIN` (`VERIFIED`) | `200` CSV / XLSX stream | Optional `department_id`; `403` cross-university |
 | `GET` | `/api/v1/university/supervisors` | `UNIVERSITY_ADMIN` | `200` `SupervisorListResponse` | Strictly own university |
@@ -87,10 +90,10 @@ All checks ran **after the final Stage 05 code edits**:
 | Check | Scope / Environment | Result | Details |
 |---|---|---|---|
 | `alembic check` & `alembic current` | Host `.venv` (`5433`) & Docker `backend` | **Passed** | Head `5dee9c108c47`; `No new upgrade operations detected.` |
-| `backend/.venv/bin/pytest` | 36 tests against `internship_platform_test` | **36 Passed, 0 Failed** | `38.02s`; covers `AC-04`, `AC-05`, `AC-08`–`AC-10`, `FR-UNI-11`, `FR-UNI-13`, `FR-STU-08`, and `FR-UNI-14` bulk CSV/Excel validation & row errors. |
-| `docker compose exec -T backend pytest` | 36 tests inside Docker `backend` | **36 Passed, 0 Failed** | `37.88s`. |
-| `cd frontend && npm run typecheck && npm run build` | Node v20 strict `tsc` + Vite | **Passed** | Verified cleanly on final edits (`0` TS errors; `85 modules transformed`). |
-| Live Docker Compose & E2E checks | `postgres`, `backend`, `frontend` (`healthy`) | **Passed** | Live CSV (`270B`) & XLSX (`5097B`) supervisor exports, independent signup & login, CSV bulk template/upload (`2` created, `1` row-level error), and `0px` horizontal overflow checks (`1440px`/`390px`/`320px`) verified against live containers; temporary E2E rows cleaned afterwards. |
+| `backend/.venv/bin/pytest` | 37 tests against `internship_platform_test` | **37 Passed, 0 Failed** | `33.96s`; covers `AC-04`, `AC-05`, `AC-08`–`AC-10`, `FR-UNI-11`, `FR-UNI-13`, `FR-STU-08`, `FR-UNI-14` bulk upload, and separated `/auth/admin/login` vs `/auth/member/login`. |
+| `docker compose exec -T backend pytest` | 37 tests inside Docker `backend` | **37 Passed, 0 Failed** | `43.09s`. |
+| `cd frontend && npm run typecheck && npm run build` | Node v20 strict `tsc` + Vite | **Passed** | `0` TS errors; `86 modules transformed` in `3.04s`. |
+| Live Docker Compose & E2E checks | `postgres`, `backend`, `frontend` (`healthy`) | **Passed** | Live CSV (`270B`) & XLSX (`5097B`) supervisor exports, independent signup/login, CSV bulk upload (`2` created, `1` row error), unauthenticated `/admin` -> `/admin/login` isolation, university & organization approvals, and `0px` horizontal overflow (`1440px`/`390px`/`320px`) verified against live containers; temporary E2E rows cleaned afterwards. |
 
 ---
 
