@@ -20,19 +20,20 @@
 - **Git & Ignore Rules**: Initialized repository at `/home/yoni/yinternproject ` (`main` -> `develop` -> `feature/stage-02-project-foundation`) with `.gitignore` excluding `.env`, `.venv/`, `__pycache__/`, `node_modules/`, `dist/`, and caches.
 - **Docker Compose (`docker-compose.yml`)**:
   - Named project `internship-platform` (avoiding path-name normalization issues from the workspace folder's trailing space).
-  - `postgres` service using pulled `postgres:16` image, persistent volume `postgres_data`, host port `5433:5432` (non-conflicting with host PostgreSQL on `5432`), and `pg_isready` healthcheck.
-  - `backend` service (`python:3.12-slim` non-root `appuser`), port `8000:8000`, `depends_on: postgres (healthy)`, `/api/v1/health` healthcheck.
+  - `postgres` service using pulled `postgres:16` image, persistent volume `postgres_data`, initialization script `docker/postgres/init-test-db.sh` creating isolated `internship_platform_test` DB, host port `5433:5432` (non-conflicting with host PostgreSQL on `5432`), and `pg_isready` healthcheck.
+  - `backend` service (`python:3.12-slim` non-root `appuser`), port `8000:8000`, `depends_on: postgres (healthy)`, `/api/v1/health` healthcheck, configured with both `DATABASE_URL` and `TEST_DATABASE_URL`.
   - `frontend` service (`node:20-alpine`), port `5173:5173`, `depends_on: backend (healthy)`, `/api` proxy pointing to `http://backend:8000`.
 - **Environment & Documentation**: `.env.example`, local `.env` (gitignored), and `README.md`.
 
 ### 2.2 Backend Implementation (`backend/`)
 - **Core Layer (`app/core/`)**:
-  - `config.py`: `Settings` (`pydantic-settings` with `Annotated[list[str], NoDecode]` for `CORS_ORIGINS`, `DATABASE_URL`, `ACTIVATION_CODE_HMAC_SECRET`, `APP_ENV`, `API_V1_PREFIX`).
+  - `config.py`: `Settings` (`pydantic-settings` with `Literal` `app_env`, `Annotated[list[str], NoDecode]` for `CORS_ORIGINS`, `DATABASE_URL`, `TEST_DATABASE_URL`, `ACTIVATION_CODE_HMAC_SECRET`, `API_V1_PREFIX`, and `validate_non_dev_secrets` rejecting placeholder dev secrets/passwords in `staging` and `production`).
   - `logging.py`: Request-ID-aware structured stdout logger (`RequestIdFilter` + `request_id_ctx`).
   - `exceptions.py`: `AppError` base domain exception and global handlers for `AppError`, `StarletteHTTPException`, `RequestValidationError`, and unhandled `Exception` returning standardized `{"error": {"code", "message", "request_id", ...}}`.
 - **Database Layer (`app/db/`)**:
   - `base.py`: `Base(DeclarativeBase)` with deterministic Alembic constraint naming convention (`NAMING_CONVENTION`) and `TimestampMixin` (`created_at`, `updated_at`).
-  - `session.py`: SQLAlchemy 2.x `create_engine(..., pool_pre_ping=True)` and `SessionLocal` / `get_db()` dependency.
+  - `session.py`: SQLAlchemy 2.x `create_engine(..., pool_pre_ping=True)` and `SessionLocal` / `get_db()` dependency with automatic rollback on unhandled exception.
+- **Test Harness (`tests/conftest.py`)**: Isolated `TestSessionLocal` bound to `TEST_DATABASE_URL` (`internship_platform_test`) with `get_db` dependency override so tests never touch development data.
 - **Modular Placeholders**: `app/auth/__init__.py`, `app/models/__init__.py` (exports `Base`), `app/events/__init__.py`.
 - **Repository / Service / Schema / Route Layers**:
   - `app/repositories/base.py`: `BaseRepository` and `HealthRepository.ping()` (`SELECT 1`).
@@ -91,10 +92,10 @@
 ## 6. Security
 
 - **Authentication & Authorization**: Not yet active in Stage 02 (`app/auth/` and `ProtectedRoute.tsx` are clean architectural boundaries ready for Stage 03).
-- **Secrets & Environment Isolation**: `.env` is excluded from Git via `.gitignore`; `.env.example` holds only explicit development placeholder values.
+- **Secrets & Environment Isolation**: `.env` is excluded from Git via `.gitignore`; `.env.example` holds only explicit development placeholder values; `Settings.validate_non_dev_secrets` enforces strong non-default `ACTIVATION_CODE_HMAC_SECRET` (>= 32 chars) and non-dev `DATABASE_URL` in `staging` and `production` (`NFR-SEC-03`).
 - **Container Hardening**: Backend container runs as non-root `appuser`.
 - **Input Validation & Error Leakage**: Pydantic validation enabled globally; unhandled exceptions return a generic internal error message without stack trace exposure.
-- **Security Issues Identified**: Default dev credentials in `.env.example` / `.env` (`internship_dev_password`, `dev-only-replace-with-secure-random-hmac-secret`) and permissive `allow_methods=["*"]` / `/docs` exposure must be tightened for production hardening in Stage 14 (and Stage 03 will enforce non-default secrets in non-dev environments).
+- **Security Issues Identified**: Default dev credentials in `.env.example` / `.env` and permissive `allow_methods=["*"]` / `/docs` exposure are intentional for local development and must be tightened for production deployment in Stage 14.
 
 ---
 
@@ -105,10 +106,11 @@ All tests below were executed after the final Stage 02 file edits:
 | Check / Test Suite | Scope | Result | Details |
 |---|---|---|---|
 | `docker compose config --quiet` | Compose YAML validation | **Passed** | Exit code `0`. |
-| `alembic downgrade base && alembic upgrade head && alembic current` | Alembic migration roundtrip against Docker `postgres:16` (`localhost:5433`) | **Passed** | Cleanly downgraded `bcef02be83c8` -> `base` and re-applied `bcef02be83c8 (head)`. |
-| `backend/.venv/bin/pytest` (`tests/test_health.py`) | 4 backend tests (`test_health_endpoint_ok` against live Postgres `5433`, `test_health_endpoint_degraded_when_db_down` with mocked `HealthRepository.ping`, `test_openapi_schema_available`, `test_not_found_uses_standard_error_envelope`) | **4 Passed, 0 Failed** | Executed in `0.15s`; 1 informational `StarletteDeprecationWarning` regarding `httpx` vs `httpx2` in `starlette.testclient`. |
-| `npm run typecheck && npm run build` (`frontend/`) | Strict TypeScript (`src/` and `vite.config.ts`) + Vite 6 production build | **Passed** | 0 TS errors; `47 modules transformed` in `3.31s`. |
-| Live Docker Compose stack (`docker compose ps` & `curl`) | `postgres`, `backend`, `frontend` container health & frontend-to-backend proxy | **Passed** | All 3 containers `healthy`; `http://localhost:8000/api/v1/health` (`200`), `http://localhost:8000/openapi.json` (`200`), `http://localhost:5173/` (`200`), `http://localhost:5173/api/v1/health` (`200`, `{"status":"ok","environment":"development","database":"connected"}`). |
+| `alembic downgrade base && alembic upgrade head && alembic current` | Alembic migration roundtrip against Docker `postgres:16` (`localhost:5433`) | **Passed** | Cleanly downgraded `bcef02be83c8` -> `base` and re-applied `bcef02be83c8 (head)`; verified `alembic current` inside Docker container as well. |
+| `backend/.venv/bin/pytest` (`tests/test_health.py`) | 7 backend tests (`test_health_endpoint_ok`, `test_health_endpoint_degraded_when_db_down`, `test_openapi_schema_available`, `test_not_found_uses_standard_error_envelope`, `test_client_uses_isolated_test_database`, `test_production_rejects_default_secrets`, `test_production_accepts_strong_secrets`) | **7 Passed, 0 Failed** | Executed in `0.26s` against isolated `internship_platform_test`; 1 informational `StarletteDeprecationWarning` (`httpx` vs `httpx2`). |
+| `docker compose exec -T backend pytest` | Same 7 backend tests executed inside Docker `backend` container | **7 Passed, 0 Failed** | Executed in `0.18s` against `postgres:5432/internship_platform_test`. |
+| `npm run typecheck && npm run build` (`frontend/`) | Strict TypeScript (`src/` and `vite.config.ts`) + Vite 6 production build | **Passed** | 0 TS errors; `47 modules transformed` in `2.97s`. |
+| Live Docker Compose stack (`docker compose ps` & `curl`) | `postgres`, `backend`, `frontend` container health & frontend-to-backend proxy | **Passed** | All 3 containers `healthy`; `http://localhost:8000/api/v1/health` (`200`), `http://localhost:5173/api/v1/health` (`200`, `{"status":"ok","environment":"development","database":"connected"}`). |
 | Port & Host PostgreSQL Isolation (`pg_isready`) | Host port `5432` vs container port `5433` | **Passed** | Both `127.0.0.1:5432` and `127.0.0.1:5433` accepting connections independently. |
 
 - **Unexecuted Tests**: Browser DOM rendering / Playwright UI E2E tests (deferred until interactive UI flows exist in Stage 03+ and Stage 14).
@@ -125,12 +127,13 @@ All tests below were executed after the final Stage 02 file edits:
   - `1e861ae` — `chore(foundation): configure docker compose and environment template`
   - `f2a0730` — `feat(backend): initialize modular FastAPI and Alembic foundation`
   - `9f6426b` — `feat(frontend): initialize React TypeScript Vite foundation`
-  - *(Plus this report commit added immediately after report generation.)*
+  - `9fc6f94` — `docs(stage-02): add project foundation implementation report`
+  - *(Plus test-DB isolation, secret-validation hardening, and updated report commits on this branch.)*
 - **Changed Files**:
-  - Root: `.gitignore`, `.env.example`, `docker-compose.yml`, `README.md`
+  - Root: `.gitignore`, `.env.example`, `docker-compose.yml`, `README.md`, `docker/postgres/init-test-db.sh`
   - `backend/`: 35 tracked source, Alembic, Docker, test, and config files
   - `frontend/`: 20 tracked source, TypeScript, Vite, Docker, and package manifest/lock files
-  - `docs/implementation-reports/stage-02-project-foundation.md`
+  - `docs/implementation-reports/`: `initial-project-analysis.md`, `stage-02-project-foundation.md`
 - **Merge Status**: **Not merged** into `develop` or `main` (awaiting project-owner approval).
 
 ---
@@ -139,8 +142,9 @@ All tests below were executed after the final Stage 02 file edits:
 
 | Requirement ID | Description | Status | Evidence |
 |---|---|---|---|
-| `NFR-MNT-01` | Modular code organization & automated tests | **Implemented and tested** | Separated `backend/app/*` layers, `frontend/src/*` feature layout, `pytest` suite (`4 passed`), `tsc` strict build. |
-| `NFR-PRT-01` | Local & container portability without local disk persistence | **Implemented and tested** | Env-driven `Settings`, `docker-compose.yml` with named Postgres volume `postgres_data`, no app local file storage. |
+| `NFR-MNT-01` | Modular code organization & automated tests | **Implemented and tested** | Separated `backend/app/*` layers, `frontend/src/*` feature layout, `pytest` suite (`7 passed` locally & in Docker), `tsc` strict build. |
+| `NFR-PRT-01` | Local & container portability without local disk persistence | **Implemented and tested** | Env-driven `Settings`, `docker-compose.yml` with named Postgres volume `postgres_data`, isolated `internship_platform_test` DB, no app local file storage. |
+| `NFR-SEC-03` | Secrets from env, rejected placeholders in non-dev | **Implemented and tested** | `Settings.validate_non_dev_secrets` verified by `test_production_rejects_default_secrets` & `test_production_accepts_strong_secrets`. |
 | `NFR-REC-01` | Base `created_at` / `updated_at` record timestamps | **Implemented (foundation mixin)** | `TimestampMixin` in `backend/app/db/base.py` ready for Stage 03+ models. |
 | `NFR-USA-01` | Responsive UI baseline (`>=360px`) & loading state | **Implemented (foundation shell)** | `global.css` (`min-width: 320px`), `LoadingState` & `FoundationStatusPage`. |
 | `FR-IAM-04` | Backend validation & structured error boundary | **Implemented (envelope baseline)** | `register_exception_handlers` in `app/core/exceptions.py`; tested on 404 envelope. |
@@ -163,7 +167,7 @@ All tests below were executed after the final Stage 02 file edits:
 Evidence:
 - Dedicated Git repository initialized (`main`, `develop`, `feature/stage-02-project-foundation`) isolated from `/home/yoni`.
 - PostgreSQL 16 (`postgres:16`), FastAPI backend, and React + TypeScript frontend containers build, start, pass healthchecks, and communicate over Docker Compose networking without disturbing host PostgreSQL (`5432`) or existing Docker containers.
-- Alembic migration roundtrip (`base` -> `bcef02be83c8`), backend `pytest` (`4/4` passing), and frontend strict TypeScript + Vite build (`47 modules`) all pass after the final code edit.
+- Alembic migration roundtrip (`base` -> `bcef02be83c8`), backend `pytest` (`7/7` passing locally and inside Docker against isolated `internship_platform_test`), and frontend strict TypeScript + Vite build (`47 modules`) all pass after the final code edit.
 
 ---
 
