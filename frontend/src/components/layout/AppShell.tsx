@@ -14,16 +14,21 @@ export function AppShell({ children }: AppShellProps) {
   const { user, isAuthenticated, signOut } = useAuth();
   const navigate = useNavigate();
 
+  const isAdminSession = user?.role === "SUPER_ADMIN" || user?.role === "PLATFORM_ADMIN";
+
   async function handleLogout() {
+    const redirectTarget = isAdminSession ? "/admin/login" : "/login";
     await signOut();
-    navigate("/login", { replace: true });
+    navigate(redirectTarget, { replace: true });
   }
 
   return (
     <div className="app-shell">
       <header className="app-header">
         <div className="app-header__inner">
-          <h1 className="app-header__title">{PLATFORM_TITLE}</h1>
+          <h1 className="app-header__title">
+            {isAdminSession ? "Yintren Administration Portal" : PLATFORM_TITLE}
+          </h1>
 
           <div className="app-header__right">
             <nav className="app-nav" aria-label="Primary navigation">

@@ -6,13 +6,18 @@ import { getPortalPathForRole, type UserRole } from "../types/api";
 
 interface ProtectedRouteProps {
   allowedRoles?: readonly UserRole[];
+  loginPath?: string;
   children: ReactNode;
 }
 
 /**
  * Frontend route and role guard (backend authorization remains authoritative).
  */
-export function ProtectedRoute({ allowedRoles, children }: ProtectedRouteProps) {
+export function ProtectedRoute({
+  allowedRoles,
+  loginPath = "/login",
+  children,
+}: ProtectedRouteProps) {
   const { user, isAuthenticated, isLoading } = useAuth();
 
   if (isLoading) {
@@ -20,7 +25,7 @@ export function ProtectedRoute({ allowedRoles, children }: ProtectedRouteProps) 
   }
 
   if (!isAuthenticated || !user) {
-    return <Navigate to="/login" replace />;
+    return <Navigate to={loginPath} replace />;
   }
 
   if (allowedRoles && !allowedRoles.includes(user.role)) {

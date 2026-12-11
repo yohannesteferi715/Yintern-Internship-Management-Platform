@@ -7,6 +7,7 @@ from app.auth.dependencies import AuthenticatedPrincipal, get_current_principal,
 from app.core.config import Settings, get_settings
 from app.core.rate_limit import extract_client_ip
 from app.db.session import get_db
+from app.models.enums import UserRole
 from app.models.user import User
 from app.schemas.auth import (
     ActivateAccountRequest,
@@ -16,9 +17,39 @@ from app.schemas.auth import (
     ResetPasswordWithCodeRequest,
     UserPublic,
 )
-from app.services.auth_service import AuthService
+from app.services.auth_service import (
+    ADMIN_PORTAL_ROLES,
+    MEMBER_PORTAL_ROLES,
+    AuthService,
+)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+
+
+def _perform_login(
+    payload: LoginRequest,
+    request: Request,
+    db: Session,
+    settings: Settings,
+    *,
+    allowed_roles: set[UserRole] | None = None,
+    wrong_portal_code: str = "WRONG_LOGIN_PORTAL",
+    wrong_portal_message: str = "Please sign in using the appropriate portal.",
+) -> LoginResponse:
+    token, expires_at, user = AuthService(db=db, settings=settings).login(
+        email=str(payload.email),
+        password=payload.password,
+        client_ip=extract_client_ip(request),
+        user_agent=request.headers.get("User-Agent"),
+        allowed_roles=allowed_roles,
+        wrong_portal_code=wrong_portal_code,
+        wrong_portal_message=wrong_portal_message,
+    )
+    return LoginResponse(
+        access_token=token,
+        expires_at=expires_at,
+        user=UserPublic.model_validate(user),
+    )
 
 
 @router.post(
@@ -33,17 +64,52 @@ def login(
     settings: Settings = Depends(get_settings),
 ) -> LoginResponse:
     """Authenticate user credentials and return a revocable bearer session token."""
-    service = AuthService(db=db, settings=settings)
-    token, expires_at, user = service.login(
-        email=str(payload.email),
-        password=payload.password,
-        client_ip=extract_client_ip(request),
-        user_agent=request.headers.get("User-Agent"),
+    return _perform_login(payload, request, db, settings)
+
+
+@router.post(
+    "/member/login",
+    response_model=LoginResponse,
+    summary="Authenticate non-admin portal members (students, university, and organization staff)",
+)
+def member_login(
+    payload: LoginRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> LoginResponse:
+    """Sign in via the public member portal, directing administrators to their dedicated login."""
+    return _perform_login(
+        payload,
+        request,
+        db,
+        settings,
+        allowed_roles=MEMBER_PORTAL_ROLES,
+        wrong_portal_code="USE_ADMIN_LOGIN",
+        wrong_portal_message="Administrator accounts must sign in using the dedicated administrator login URL.",
     )
-    return LoginResponse(
-        access_token=token,
-        expires_at=expires_at,
-        user=UserPublic.model_validate(user),
+
+
+@router.post(
+    "/admin/login",
+    response_model=LoginResponse,
+    summary="Authenticate platform administrators via the separate admin login endpoint",
+)
+def admin_login(
+    payload: LoginRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> LoginResponse:
+    """Sign in strictly as SUPER_ADMIN or PLATFORM_ADMIN for the separate Admin Portal."""
+    return _perform_login(
+        payload,
+        request,
+        db,
+        settings,
+        allowed_roles=ADMIN_PORTAL_ROLES,
+        wrong_portal_code="ADMIN_LOGIN_ONLY",
+        wrong_portal_message="This sign-in page is reserved for platform administrators.",
     )
 
 

@@ -1,6 +1,7 @@
 import { BrowserRouter, Outlet, Route, Routes } from "react-router-dom";
 import { AppShell } from "../components/layout/AppShell";
 import { EmptyState } from "../components/ui/StateDisplay";
+import { AdminLoginPage } from "../features/admin/pages/AdminLoginPage";
 import { AdminPortalPage } from "../features/admin/pages/AdminPortalPage";
 import { ActivateAccountPage } from "../features/auth/pages/ActivateAccountPage";
 import { LoginPage } from "../features/auth/pages/LoginPage";
@@ -26,6 +27,7 @@ export function AppRouter() {
       <Routes>
         <Route path="/" element={<LandingPage />} />
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/admin/login" element={<AdminLoginPage />} />
         <Route path="/register" element={<RegisterInstitutionPage />} />
         <Route path="/activate" element={<ActivateAccountPage mode="activate" />} />
         <Route path="/reset-password" element={<ActivateAccountPage mode="reset" />} />
@@ -35,7 +37,10 @@ export function AppRouter() {
           <Route
             path="/admin"
             element={
-              <ProtectedRoute allowedRoles={["SUPER_ADMIN", "PLATFORM_ADMIN"]}>
+              <ProtectedRoute
+                allowedRoles={["SUPER_ADMIN", "PLATFORM_ADMIN"]}
+                loginPath="/admin/login"
+              >
                 <AdminPortalPage />
               </ProtectedRoute>
             }

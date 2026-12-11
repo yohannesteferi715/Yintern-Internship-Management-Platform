@@ -271,7 +271,13 @@ export function AdminPortalPage() {
           {pendingStatus && (
             <section className="card" aria-labelledby="status-change-heading">
               <h3 id="status-change-heading" style={{ marginTop: 0 }}>
-                Confirm {pendingStatus.action} for {pendingStatus.user.email}
+                Confirm{" "}
+                {pendingStatus.action === "REACTIVATE"
+                  ? "Reactivate"
+                  : pendingStatus.action === "SUSPEND"
+                    ? "Suspend"
+                    : "Deactivate"}{" "}
+                for {pendingStatus.user.email}
               </h3>
               <form className="form-grid" onSubmit={handleConfirmStatusChange}>
                 <div className="field">
@@ -293,7 +299,15 @@ export function AdminPortalPage() {
                     type="submit"
                     disabled={updatingStatus}
                   >
-                    {updatingStatus ? "Updating..." : `Confirm ${pendingStatus.action}`}
+                    {updatingStatus
+                      ? "Updating..."
+                      : `Confirm ${
+                          pendingStatus.action === "REACTIVATE"
+                            ? "Reactivate"
+                            : pendingStatus.action === "SUSPEND"
+                              ? "Suspend"
+                              : "Deactivate"
+                        }`}
                   </button>
                   <button
                     className="btn btn--secondary"

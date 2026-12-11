@@ -319,3 +319,58 @@ def test_logout_revokes_active_session(
     assert logout_resp.status_code == 200
 
     assert client.get("/api/v1/auth/me", headers=headers).status_code == 401
+
+
+def test_separate_admin_and_member_login_portals(
+    client: TestClient,
+    seeded_super_admin: User,
+) -> None:
+    """Admins authenticate only at /auth/admin/login; portal members use /auth/member/login."""
+    # Register an independent student to act as a non-admin member
+    reg = client.post(
+        "/api/v1/student/register",
+        json={
+            "full_name": "Portal Boundary Student",
+            "email": "member.only@example.com",
+            "password": "StrongPassword123!",
+        },
+    )
+    assert reg.status_code == 201
+
+    # Super Admin fails on public member login & succeeds on admin login
+    blocked_admin = client.post(
+        "/api/v1/auth/member/login",
+        json={"email": seeded_super_admin.email, "password": "SuperSecretPassword123!"},
+    )
+    assert blocked_admin.status_code == 403
+    assert blocked_admin.json()["error"]["code"] == "USE_ADMIN_LOGIN"
+
+    ok_admin = client.post(
+        "/api/v1/auth/admin/login",
+        json={"email": seeded_super_admin.email, "password": "SuperSecretPassword123!"},
+    )
+    assert ok_admin.status_code == 200
+    assert ok_admin.json()["user"]["role"] == "SUPER_ADMIN"
+
+    # Non-admin member fails on admin login & succeeds on member login
+    blocked_member = client.post(
+        "/api/v1/auth/admin/login",
+        json={"email": "member.only@example.com", "password": "StrongPassword123!"},
+    )
+    assert blocked_member.status_code == 403
+    assert blocked_member.json()["error"]["code"] == "ADMIN_LOGIN_ONLY"
+
+    ok_member = client.post(
+        "/api/v1/auth/member/login",
+        json={"email": "member.only@example.com", "password": "StrongPassword123!"},
+    )
+    assert ok_member.status_code == 200
+    assert ok_member.json()["user"]["role"] == "STUDENT"
+
+    # Bad password still produces generic 401 without revealing role
+    bad_pw = client.post(
+        "/api/v1/auth/admin/login",
+        json={"email": "member.only@example.com", "password": "WrongPassword!"},
+    )
+    assert bad_pw.status_code == 401
+    assert bad_pw.json()["error"]["code"] == "INVALID_CREDENTIALS"

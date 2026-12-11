@@ -15,7 +15,7 @@ from app.core.security import (
     hash_session_token,
     verify_password,
 )
-from app.models.enums import CodePurpose, UserStatus
+from app.models.enums import CodePurpose, UserRole, UserStatus
 from app.models.user import User
 from app.models.user_session import UserSession
 from app.repositories.session_repository import SessionRepository
@@ -26,6 +26,15 @@ logger = logging.getLogger(__name__)
 
 # Pre-computed Argon2id digest used to equalize timing when login email does not exist.
 _DUMMY_PASSWORD_HASH = hash_password("timing-equalizer-placeholder-password")
+
+ADMIN_PORTAL_ROLES: set[UserRole] = {UserRole.SUPER_ADMIN, UserRole.PLATFORM_ADMIN}
+MEMBER_PORTAL_ROLES: set[UserRole] = {
+    UserRole.UNIVERSITY_ADMIN,
+    UserRole.UNIVERSITY_SUPERVISOR,
+    UserRole.ORGANIZATION_ADMIN,
+    UserRole.WORKPLACE_MENTOR,
+    UserRole.STUDENT,
+}
 
 
 class AuthService:
@@ -44,8 +53,12 @@ class AuthService:
         password: str,
         client_ip: str,
         user_agent: str | None = None,
+        *,
+        allowed_roles: set[UserRole] | None = None,
+        wrong_portal_code: str = "WRONG_LOGIN_PORTAL",
+        wrong_portal_message: str = "Please sign in using the appropriate portal.",
     ) -> tuple[str, datetime, User]:
-        """Authenticate credentials, enforce rate limiting/lockout, and issue session token."""
+        """Authenticate credentials, enforce rate limiting/lockout/portal scope, and issue session."""
         rate_limiter.check_and_record(
             key=f"login:{client_ip}",
             max_attempts=self.settings.login_ip_rate_limit_max,
@@ -86,6 +99,13 @@ class AuthService:
             raise AppError(
                 code="ACCOUNT_INACTIVE",
                 message="Your account is not active. Please contact an administrator.",
+                status_code=status.HTTP_403_FORBIDDEN,
+            )
+
+        if allowed_roles is not None and user.role not in allowed_roles:
+            raise AppError(
+                code=wrong_portal_code,
+                message=wrong_portal_message,
                 status_code=status.HTTP_403_FORBIDDEN,
             )
 

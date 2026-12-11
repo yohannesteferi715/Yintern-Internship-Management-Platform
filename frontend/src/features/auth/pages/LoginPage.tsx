@@ -22,7 +22,7 @@ export function LoginPage() {
     setErrorMessage(null);
     setSubmitting(true);
     try {
-      const signedInUser = await signIn({ email, password });
+      const signedInUser = await signIn({ email, password }, "member");
       navigate(getPortalPathForRole(signedInUser.role), { replace: true });
     } catch (err: unknown) {
       setErrorMessage(err instanceof Error ? err.message : "Login failed.");

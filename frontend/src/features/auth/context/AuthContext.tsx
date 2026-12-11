@@ -14,11 +14,13 @@ import { authApi } from "../api/authApi";
 
 const SESSION_TOKEN_KEY = "internship_platform_session_token";
 
+export type LoginPortalMode = "member" | "admin";
+
 interface AuthContextValue {
   user: UserPublic | null;
   isLoading: boolean;
   isAuthenticated: boolean;
-  signIn: (payload: LoginRequest) => Promise<UserPublic>;
+  signIn: (payload: LoginRequest, mode?: LoginPortalMode) => Promise<UserPublic>;
   signOut: () => Promise<void>;
 }
 
@@ -66,13 +68,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => controller.abort();
   }, [clearSession]);
 
-  const signIn = useCallback(async (payload: LoginRequest): Promise<UserPublic> => {
-    const response = await authApi.login(payload);
-    tokenRef.current = response.access_token;
-    sessionStorage.setItem(SESSION_TOKEN_KEY, response.access_token);
-    setUser(response.user);
-    return response.user;
-  }, []);
+  const signIn = useCallback(
+    async (payload: LoginRequest, mode: LoginPortalMode = "member"): Promise<UserPublic> => {
+      const response =
+        mode === "admin"
+          ? await authApi.adminLogin(payload)
+          : await authApi.memberLogin(payload);
+      tokenRef.current = response.access_token;
+      sessionStorage.setItem(SESSION_TOKEN_KEY, response.access_token);
+      setUser(response.user);
+      return response.user;
+    },
+    []
+  );
 
   const signOut = useCallback(async (): Promise<void> => {
     try {
