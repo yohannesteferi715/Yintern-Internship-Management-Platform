@@ -283,6 +283,160 @@ export interface MentorListResponse {
   page_size: number;
 }
 
+export type SupervisorExportFormat = "csv" | "xlsx";
+
+export interface SupervisorPublic {
+  id: string;
+  user_id: string;
+  university_id: string;
+  university_name?: string | null;
+  department_id: string;
+  department_name: string;
+  supervisor_code: string;
+  full_name: string;
+  email: string;
+  phone: string | null;
+  user_status: UserStatus;
+  status_reason: string | null;
+  last_login_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SupervisorCreateRequest {
+  supervisor_code: string;
+  full_name: string;
+  department_id: string;
+  email: string;
+  phone?: string | null;
+}
+
+export interface SupervisorCreateResponse {
+  supervisor: SupervisorPublic;
+  activation_code: string;
+  expires_at: string;
+}
+
+export interface SupervisorStatusResponse {
+  supervisor: SupervisorPublic;
+  closed_link_count: number;
+}
+
+export interface SupervisorListResponse {
+  items: SupervisorPublic[];
+  total: number;
+  page: number;
+  page_size: number;
+}
+
+export interface EnrolledStudentPublic {
+  id: string;
+  user_id: string;
+  membership_id: string;
+  university_id: string;
+  department_id: string;
+  department_name: string;
+  student_code: string;
+  full_name: string;
+  email: string;
+  batch: string;
+  phone: string | null;
+  user_status: UserStatus;
+  status_reason: string | null;
+  linked_supervisor_name: string | null;
+  linked_supervisor_code: string | null;
+  last_login_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface EnrolledStudentCreateRequest {
+  student_code: string;
+  full_name: string;
+  email: string;
+  department_id: string;
+  batch: string;
+  phone?: string | null;
+}
+
+export interface EnrolledStudentCreateResponse {
+  student: EnrolledStudentPublic;
+  activation_code: string;
+  expires_at: string;
+}
+
+export interface EnrolledStudentListResponse {
+  items: EnrolledStudentPublic[];
+  total: number;
+  page: number;
+  page_size: number;
+}
+
+export interface EligibleSupervisorOption {
+  id: string;
+  supervisor_code: string;
+  full_name: string;
+  email: string;
+  department_id: string;
+  department_name: string;
+  is_own_department: boolean;
+}
+
+export interface EligibleSupervisorListResponse {
+  items: EligibleSupervisorOption[];
+  total: number;
+}
+
+export interface SupervisorLinkRecord {
+  id: string;
+  supervisor_id: string;
+  supervisor_code: string;
+  supervisor_name: string;
+  supervisor_email: string;
+  department_name: string;
+  linked_at: string;
+  ended_at: string | null;
+  end_reason: string | null;
+}
+
+export interface StudentPortalProfile {
+  id: string;
+  user_id: string;
+  membership_id: string;
+  email: string;
+  full_name: string;
+  phone: string | null;
+  bio: string | null;
+  skills: string | null;
+  github_url: string | null;
+  linkedin_url: string | null;
+  university_id: string;
+  university_name: string;
+  department_id: string;
+  department_name: string;
+  student_code: string;
+  batch: string;
+  current_supervisor_link: SupervisorLinkRecord | null;
+  supervisor_link_history: SupervisorLinkRecord[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface StudentProfileUpdateRequest {
+  full_name?: string;
+  phone?: string | null;
+  bio?: string | null;
+  skills?: string | null;
+  github_url?: string | null;
+  linkedin_url?: string | null;
+}
+
+export interface SupervisorLinkCreateRequest {
+  supervisor_id?: string | null;
+  supervisor_code?: string | null;
+  acknowledge_privacy_notice: boolean;
+}
+
 export function getPortalPathForRole(role: UserRole): string {
   switch (role) {
     case "SUPER_ADMIN":
@@ -328,5 +482,17 @@ export function formatUserStatusLabel(status: UserStatus): string {
       return "Suspended";
     case "DEACTIVATED":
       return "Deactivated";
+  }
+}
+
+export function getUserStatusBadgeVariant(status: UserStatus): "success" | "warning" | "error" {
+  switch (status) {
+    case "ACTIVE":
+      return "success";
+    case "PENDING_ACTIVATION":
+    case "SUSPENDED":
+      return "warning";
+    case "DEACTIVATED":
+      return "error";
   }
 }

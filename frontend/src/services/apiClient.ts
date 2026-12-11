@@ -91,4 +91,42 @@ export const apiClient = {
       method: "PATCH",
       body: body !== undefined ? JSON.stringify(body) : undefined,
     }),
+  download: async (path: string, fallbackFilename: string): Promise<void> => {
+    const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+    const token = tokenProvider ? tokenProvider() : null;
+    const headers = new Headers();
+    if (token) {
+      headers.set("Authorization", `Bearer ${token}`);
+    }
+    const response = await fetch(`${API_BASE_URL}${normalizedPath}`, {
+      method: "GET",
+      headers,
+    });
+    if (!response.ok) {
+      let message = `Export failed with status ${response.status}`;
+      let code = `HTTP_${response.status}`;
+      try {
+        const payload = (await response.json()) as Partial<ApiErrorPayload>;
+        if (payload.error) {
+          message = payload.error.message;
+          code = payload.error.code;
+        }
+      } catch {
+        // Keep fallback status message
+      }
+      if (sessionInvalidHandler && token && (response.status === 401 || code === "ACCOUNT_INACTIVE")) {
+        sessionInvalidHandler();
+      }
+      throw new ApiClientError(message, response.status, code);
+    }
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = fallbackFilename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  },
 };

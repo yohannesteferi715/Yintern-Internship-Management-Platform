@@ -8,7 +8,7 @@ import { FoundationStatusPage } from "../features/health/pages/FoundationStatusP
 import { RegisterInstitutionPage } from "../features/institutions/pages/RegisterInstitutionPage";
 import { LandingPage } from "../features/landing/pages/LandingPage";
 import { OrganizationPortalPage } from "../features/organization/pages/OrganizationPortalPage";
-import { StudentPortalPage } from "../features/portals/pages/PortalShellPages";
+import { StudentPortalPage } from "../features/student/pages/StudentPortalPage";
 import { UniversityPortalPage } from "../features/university/pages/UniversityPortalPage";
 import { ProtectedRoute } from "./ProtectedRoute";
 

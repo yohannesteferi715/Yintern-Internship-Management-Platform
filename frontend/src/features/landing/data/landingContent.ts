@@ -45,8 +45,8 @@ export const PLATFORM_MODULES: PlatformModuleCard[] = [
       "A welcoming home for internship students to activate their university invitation and enter their dedicated internship workspace.",
     capabilities: [
       "Guided activation using your invite code",
-      "Direct sign-in with your university or institutional email",
-      "Personal student workspace tailored for placements",
+      "Update bio, skills, and portfolio links",
+      "Connect directly with your university supervisor",
     ],
   },
   {
@@ -64,8 +64,8 @@ export const PLATFORM_MODULES: PlatformModuleCard[] = [
       "Built for university administrators and academic supervisors guiding student internship cohorts from verification through placement.",
     capabilities: [
       "Self-register campus & track verification status",
-      "Organize and manage academic departments",
-      "Clear institutional visibility across teams",
+      "Manage departments, supervisors & export rosters",
+      "Enroll eligible internship students smoothly",
     ],
   },
   {

@@ -5,23 +5,37 @@ import {
   LoadingState,
   StatusBadge,
 } from "../../../components/ui/StateDisplay";
-import type { DepartmentPublic, UniversityPublic } from "../../../types/api";
+import {
+  formatUserStatusLabel,
+  getUserStatusBadgeVariant,
+  type DepartmentPublic,
+  type SupervisorPublic,
+  type UniversityPublic,
+} from "../../../types/api";
 import { useAuth } from "../../auth/context/AuthContext";
 import {
   InstitutionProfileSection,
   type InstitutionProfileUpdateInput,
 } from "../../institutions/components/InstitutionProfileSection";
+import { enrollmentApi } from "../api/enrollmentApi";
 import { universityApi } from "../api/universityApi";
+import { UniversityStudentsPanel } from "../components/UniversityStudentsPanel";
+import { UniversitySupervisorsPanel } from "../components/UniversitySupervisorsPanel";
+
+type UniversityTab = "profile" | "departments" | "supervisors" | "students";
 
 export function UniversityPortalPage() {
   const { user } = useAuth();
   const isAdmin = user?.role === "UNIVERSITY_ADMIN";
+  const isSupervisor = user?.role === "UNIVERSITY_SUPERVISOR";
 
+  const [activeTab, setActiveTab] = useState<UniversityTab>("profile");
   const [university, setUniversity] = useState<UniversityPublic | null>(null);
   const [departments, setDepartments] = useState<DepartmentPublic[]>([]);
+  const [ownSupervisor, setOwnSupervisor] = useState<SupervisorPublic | null>(null);
   const [includeInactive, setIncludeInactive] = useState(true);
   const [search, setSearch] = useState("");
-  const [loading, setLoading] = useState(isAdmin);
+  const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const [newDeptName, setNewDeptName] = useState("");
@@ -35,18 +49,22 @@ export function UniversityPortalPage() {
 
   const loadData = useCallback(
     async (signal?: AbortSignal) => {
-      if (!isAdmin) {
-        return;
-      }
       setLoading(true);
       setErrorMessage(null);
       try {
-        const [uniData, deptData] = await Promise.all([
-          universityApi.getMe(signal),
-          universityApi.listDepartments({ includeInactive, search }, signal),
-        ]);
-        setUniversity(uniData);
-        setDepartments(deptData.items);
+        if (isSupervisor) {
+          const supData = await enrollmentApi.getOwnSupervisorProfile(signal);
+          setOwnSupervisor(supData);
+          return;
+        }
+        if (isAdmin) {
+          const [uniData, deptData] = await Promise.all([
+            universityApi.getMe(signal),
+            universityApi.listDepartments({ includeInactive, search }, signal),
+          ]);
+          setUniversity(uniData);
+          setDepartments(deptData.items);
+        }
       } catch (err: unknown) {
         if (err instanceof DOMException && err.name === "AbortError") {
           return;
@@ -58,7 +76,7 @@ export function UniversityPortalPage() {
         }
       }
     },
-    [isAdmin, includeInactive, search]
+    [isAdmin, isSupervisor, includeInactive, search]
   );
 
   useEffect(() => {
@@ -68,14 +86,51 @@ export function UniversityPortalPage() {
   }, [loadData]);
 
   if (!isAdmin) {
+    if (loading && !ownSupervisor) {
+      return <LoadingState message="Loading supervisor profile..." />;
+    }
     return (
-      <section className="card">
-        <h2 style={{ marginTop: 0 }}>University Supervisor Portal</h2>
-        <p className="muted" style={{ marginBottom: 0 }}>
-          Welcome, <strong>{user?.full_name}</strong> ({user?.email}). Student linking and
-          supervisory monitoring arrive in the upcoming enrollment and monitoring stages.
-        </p>
-      </section>
+      <>
+        {errorMessage && <ErrorState message={errorMessage} onRetry={() => void loadData()} />}
+        <section className="card">
+          <div className="form-row" style={{ justifyContent: "space-between", alignItems: "center" }}>
+            <div>
+              <h2 style={{ margin: 0 }}>University Supervisor Portal</h2>
+              <p className="muted" style={{ margin: "0.25rem 0 0" }}>
+                Your academic advisor profile and linked student monitoring space.
+              </p>
+            </div>
+            {ownSupervisor && (
+              <StatusBadge
+                variant={getUserStatusBadgeVariant(ownSupervisor.user_status)}
+                label={formatUserStatusLabel(ownSupervisor.user_status)}
+              />
+            )}
+          </div>
+          {ownSupervisor && (
+            <div style={{ marginTop: "1rem", display: "grid", gap: "0.4rem" }}>
+              <div>
+                <strong>Full Name:</strong> {ownSupervisor.full_name}
+              </div>
+              <div>
+                <strong>Supervisor ID:</strong> {ownSupervisor.supervisor_code}
+              </div>
+              <div>
+                <strong>University:</strong> {ownSupervisor.university_name ?? "—"}
+              </div>
+              <div>
+                <strong>Department:</strong> {ownSupervisor.department_name}
+              </div>
+              <div>
+                <strong>Email:</strong> {ownSupervisor.email}
+              </div>
+              <div>
+                <strong>Phone:</strong> {ownSupervisor.phone ?? "—"}
+              </div>
+            </div>
+          )}
+        </section>
+      </>
     );
   }
 
@@ -153,7 +208,46 @@ export function UniversityPortalPage() {
     <>
       {errorMessage && <ErrorState message={errorMessage} onRetry={() => void loadData()} />}
 
-      {university && (
+      <div className="portal-tabs" role="tablist" aria-label="University portal sections">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "profile"}
+          className={`portal-tab ${activeTab === "profile" ? "is-active" : ""}`}
+          onClick={() => setActiveTab("profile")}
+        >
+          University Profile
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "departments"}
+          className={`portal-tab ${activeTab === "departments" ? "is-active" : ""}`}
+          onClick={() => setActiveTab("departments")}
+        >
+          Departments ({departments.length})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "supervisors"}
+          className={`portal-tab ${activeTab === "supervisors" ? "is-active" : ""}`}
+          onClick={() => setActiveTab("supervisors")}
+        >
+          Supervisors &amp; Export
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "students"}
+          className={`portal-tab ${activeTab === "students" ? "is-active" : ""}`}
+          onClick={() => setActiveTab("students")}
+        >
+          Eligible Students
+        </button>
+      </div>
+
+      {activeTab === "profile" && university && (
         <InstitutionProfileSection
           kind="university"
           institution={university}
@@ -162,7 +256,8 @@ export function UniversityPortalPage() {
         />
       )}
 
-      <section className="card" aria-labelledby="departments-heading">
+      {activeTab === "departments" && (
+        <section className="card" aria-labelledby="departments-heading">
         <div className="form-row" style={{ justifyContent: "space-between", alignItems: "center" }}>
           <div>
             <h3 id="departments-heading" style={{ margin: 0 }}>
@@ -344,6 +439,15 @@ export function UniversityPortalPage() {
           </div>
         )}
       </section>
+      )}
+
+      {activeTab === "supervisors" && (
+        <UniversitySupervisorsPanel isVerified={Boolean(isVerified)} departments={departments} />
+      )}
+
+      {activeTab === "students" && (
+        <UniversityStudentsPanel isVerified={Boolean(isVerified)} departments={departments} />
+      )}
     </>
   );
 }
