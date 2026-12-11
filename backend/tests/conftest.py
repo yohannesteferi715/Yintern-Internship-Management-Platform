@@ -44,7 +44,7 @@ def reset_test_state() -> Generator[None, None, None]:
     with test_engine.begin() as conn:
         conn.execute(
             text(
-                "TRUNCATE TABLE organization_mentors, departments, user_sessions, activation_codes, users, universities, organizations CASCADE"
+                "TRUNCATE TABLE supervisor_links, institutional_memberships, students, university_supervisors, organization_mentors, departments, user_sessions, activation_codes, users, universities, organizations CASCADE"
             )
         )
     yield
